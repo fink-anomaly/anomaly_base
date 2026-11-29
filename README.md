@@ -94,10 +94,26 @@ on the server.
 
 **Deployment:** this compose file mounts a persistent directory over
 `/app/static`. Copy `static/assets/js/tns.js`, `static/assets/js/main.js` and
-`static/assets/js/notification-viewer.js` into that mounted directory as part
+`static/assets/js/notification-viewer.js` and `static/assets/js/notification-settings.js`
+into that mounted directory as part
 of deployment; rebuilding the image alone does not update files hidden
 by the mount. Existing application settings and database setup are still
 required.
+
+## Per-account notification selection
+
+In **Settings → Notification selection**, leave the count blank to use Fink's
+default, choose 0 to pause new notifications, or enter a limit from 1 to 500.
+The filter can inherit Fink's expression or select ZTF object ID years and a
+minimum absolute galactic latitude. An enabled filter with both fields blank
+removes the Fink custom filter for that account. The changes take effect on the
+next run using a version of `fink-filters` that reads these preferences.
+
+The existing bearer token authorizes `GET` and `PUT /user/notification-settings`
+for the signed-in account. The JSON fields are `notification_count` and `filter`
+(`ztf_years` and `min_abs_galactic_latitude`). A `null` count or filter inherits
+that field's Fink default. The nightly job falls back to the code values when
+the settings endpoint is unavailable.
 
 ## Tests
 

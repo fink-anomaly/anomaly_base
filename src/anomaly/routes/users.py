@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, status, Depends, Form, Response
 from fastapi.security import OAuth2PasswordRequestForm
+from starlette.concurrency import run_in_threadpool
 from auth.jwt_handler import create_access_token
 from TNS.submit import tns_transfer
 from TNS.client import TNSSettings, TNSConfigurationError, TNSUpstreamError, report_reply
@@ -11,8 +12,14 @@ import os
 import aiohttp
 
 from models.base_types import User, TokenResponse
+from notification_settings import NotificationSettings
+from database.settings import Settings
 
 MODEL_SERVICE_IP = os.getenv('MODEL_SERVICE_IP')
+USE_MONGO = Settings().is_mongo()
+
+if not USE_MONGO:
+    from database.sqlalchemy import NotificationSettingsRecord
 
 user_router = APIRouter(
     tags=["User"],
@@ -42,6 +49,29 @@ async def sign_user_up(user: User) -> dict:
     return {
         "message": "User created successfully"
     }
+
+
+@user_router.get('/notification-settings', response_model=NotificationSettings)
+async def load_notification_settings(username: str = Depends(authenticate)):
+    if USE_MONGO:
+        account = await User.get_motor_collection().find_one({'name': username}, {'notification_settings': 1})
+        if account is None:
+            raise HTTPException(status_code=404, detail='Account not found.')
+        return account.get('notification_settings', {})
+
+    return await run_in_threadpool(NotificationSettingsRecord.load, username)
+
+
+@user_router.put('/notification-settings', response_model=NotificationSettings)
+async def store_notification_settings(preferences: NotificationSettings, username: str = Depends(authenticate)):
+    data = preferences.model_dump()
+    if USE_MONGO:
+        result = await User.get_motor_collection().update_one({'name': username}, {'$set': {'notification_settings': data}})
+        if not result.matched_count:
+            raise HTTPException(status_code=404, detail='Account not found.')
+    else:
+        await run_in_threadpool(NotificationSettingsRecord.store, username, data)
+    return preferences
 
 def tns_call(function, *args, **kwargs):
     try:

@@ -1,5 +1,6 @@
 from typing import ClassVar
-from sqlalchemy import engine
+from sqlalchemy import Column, JSON, engine
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Field, Session, SQLModel, select, insert, update, delete
 
 from loguru import logger
@@ -107,6 +108,34 @@ class User(Base, table=True):
     name: str
     password: str
     tg_id: str | None = None
+
+
+class NotificationSettingsRecord(Base, table=True):
+    __tablename__ = 'notification_settings'
+
+    username: str = Field(primary_key=True)
+    preferences: dict = Field(sa_column=Column(JSON, nullable=False))
+
+    @classmethod
+    def load(cls, username):
+        with Session(cls.engine) as session:
+            record = session.get(cls, username)
+            return record.preferences if record else {}
+
+    @classmethod
+    def store(cls, username, preferences):
+        update_existing = update(cls).where(cls.username == username).values(preferences=preferences)
+        with Session(cls.engine) as session:
+            if not session.execute(update_existing).rowcount:
+                session.add(cls(username=username, preferences=preferences))
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                # Another request can create the settings row after the update.
+                if not session.execute(update_existing).rowcount:
+                    raise
+                session.commit()
 
 
 class ImageDocument(Base, table=True):

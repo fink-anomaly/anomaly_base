@@ -87,6 +87,21 @@
 			.section-items a:hover {
 				color: #3498db;
 			}
+			#notification-settings-form { margin: 1rem 0 0; }
+			#notification-settings-form [hidden] { display: none; }
+			#notification-settings-form input[type="checkbox"] {
+				appearance: auto;
+				display: inline-block;
+				width: 1em;
+				height: 1em;
+				margin-right: 0.4em;
+			}
+			#notification-settings-form :is(input[type="number"], input[type="text"]) {
+				width: 100%;
+				margin-bottom: 0.75rem;
+			}
+			#notification-settings-form label { display: block; }
+			#notification-settings-status { margin: 0.5rem 0 0; }
 
 			#main > .panel[hidden] { display: none; }
 			#nav a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
@@ -509,6 +524,27 @@
 
 							<article id="Settings" class="panel">
 								<div class="menu">
+									<section class="menu-section">
+										<h2 class="section-title">Notification selection</h2>
+										<form id="notification-settings-form">
+											<fieldset data-settings-fields disabled>
+												<label for="notification-count">Notifications per night</label>
+												<input id="notification-count" name="notification_count" type="number" min="0" max="500" placeholder="Fink default">
+												<p>Leave blank to use Fink's count. Set 0 to stop new notifications.</p>
+												<label><input type="checkbox" name="custom_filter">Use my filter instead of Fink's</label>
+												<fieldset data-filter-fields hidden disabled>
+													<label for="notification-years">ZTF object ID years, separated by commas</label>
+													<input id="notification-years" name="ztf_years" type="text" maxlength="600" placeholder="2026, 2027">
+													<label for="notification-latitude">Absolute galactic latitude above (degrees)</label>
+													<input id="notification-latitude" name="min_abs_galactic_latitude" type="number" min="0" max="90" step="any" placeholder="30">
+													<p>Leave either field blank for no restriction on that field.</p>
+												</fieldset>
+												<button type="submit">Save notification settings</button>
+											</fieldset>
+											<button type="button" data-settings-retry hidden>Retry</button>
+											<p id="notification-settings-status" role="status">Loading notification settings…</p>
+										</form>
+									</section>
 									<div class="menu-section">
 										<h2 class="section-title">Model Dashboard</h2>
 										<ul class="section-items">
@@ -702,5 +738,6 @@
 
 			<script src="{{ url_for('static', path='/assets/js/main.js') }}"></script>
 			{% if user %}<script src="{{ url_for('static', path='/assets/js/notification-viewer.js') }}"></script>{% endif %}
+			{% if user %}<script src="{{ url_for('static', path='/assets/js/notification-settings.js') }}"></script>{% endif %}
 	</body>
 </html>
