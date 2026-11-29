@@ -108,7 +108,7 @@
 				gap: 0.5rem;
 			}
 			.tile-actions { margin-top: 0.6rem; }
-			.tile button, #notification-preview button {
+			.tile button {
 				min-height: 48px;
 				padding: 0.5rem;
 				font: inherit;
@@ -117,7 +117,7 @@
 				border-radius: 0.35rem;
 				touch-action: manipulation;
 			}
-			.tile button:focus-visible, #notification-preview button:focus-visible {
+			.tile button:focus-visible {
 				outline: 2px solid #1366ae;
 				outline-offset: 2px;
 			}
@@ -129,16 +129,71 @@
 			.tile-preview img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
 			.tile-status { margin: 0; color: #8d2834; }
 			.tile-status:not(:empty) { margin-top: 0.6rem; }
+			html:has(#notification-preview[open]) { overflow: hidden; }
 			#notification-preview {
-				max-width: calc(100% - 1.5rem);
-				width: max-content;
-				padding: 0.6rem;
+				inset: 0;
+				width: 100%;
+				height: 100dvh;
+				max-width: none;
+				max-height: none;
+				margin: 0;
+				padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+					max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 				border: 0;
-				border-radius: 0.5rem;
+				background: #101820;
+				color: #edf3f8;
+				overflow: auto;
 			}
-			#notification-preview::backdrop { background: #000b; }
-			#notification-preview header { display: flex; justify-content: flex-end; margin: 0 0 0.5rem; }
-			#notification-preview img { display: block; max-width: 100%; max-height: 75dvh; object-fit: contain; }
+			#notification-preview[open] { display: grid; grid-template-rows: auto minmax(8rem, 1fr) auto; gap: 0.75rem; }
+			.viewer-header, .viewer-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; }
+			.viewer-header { justify-content: space-between; }
+			.viewer-footer { justify-content: center; }
+			.viewer-header h2 { color: inherit; font-size: 1rem; overflow-wrap: anywhere; margin: 0; }
+			.viewer-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35rem; }
+			#notification-preview :is(button, a) {
+				display: inline-grid;
+				place-items: center;
+				width: auto;
+				min-width: 44px;
+				min-height: 44px;
+				margin: 0;
+				padding: 0.45rem 0.75rem;
+				border: 1px solid #546579;
+				border-radius: 0.4rem;
+				background: #213040;
+				color: inherit;
+				font: 600 0.875rem/1.2 system-ui, sans-serif;
+				text-decoration: none;
+				touch-action: manipulation;
+				transition: none;
+			}
+			#notification-preview a[hidden] { display: none; }
+			#notification-preview button[aria-pressed="true"] { background: #d4e8fa; color: #09223a; }
+			#notification-preview button:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; cursor: default; }
+			#notification-preview :is(button, a):focus-visible { outline: 2px solid #b2dcff; outline-offset: 2px; }
+			.viewer-canvas {
+				position: relative;
+				display: grid;
+				place-items: center;
+				overflow: hidden;
+				background: #080d13;
+				border-radius: 0.5rem;
+				touch-action: none;
+				user-select: none;
+			}
+			.viewer-canvas[data-zoomed] { cursor: grab; }
+			.viewer-canvas[data-dragging] { cursor: grabbing; }
+			.viewer-canvas img { display: block; max-width: none; pointer-events: none; }
+			.viewer-canvas img[hidden] { display: none; }
+			.viewer-canvas img[data-cutout] { image-rendering: pixelated; }
+			.viewer-message { margin: 0; padding: 1rem; text-align: center; }
+			#notification-preview .viewer-fit { min-width: 68px; font-variant-numeric: tabular-nums; }
+			.viewer-hint { text-align: center; flex-basis: 100%; font-size: 0.75rem; color: #b9c9d8; margin: 0; }
+			.viewer-hint-touch { display: none; }
+			@media (pointer: coarse) {
+				.viewer-hint-mouse { display: none; }
+				.viewer-hint-touch { display: block; }
+			}
 			@media (max-width: 736px) {
 				#wrapper { justify-content: flex-start; }
 				#nav { display: flex; flex-wrap: wrap; height: auto; margin-bottom: 0.5rem; gap: 0.25rem; }
@@ -397,9 +452,31 @@
 										</section>
 									{% endfor %}
 								</div>
-								<dialog id="notification-preview" aria-label="Notification image">
-									<header><form method="dialog"><button type="submit">Close</button></form></header>
-									<img alt="">
+								<dialog id="notification-preview" aria-labelledby="viewer-object">
+									<header class="viewer-header">
+										<h2 id="viewer-object"></h2>
+										<div class="viewer-controls">
+											<a id="viewer-original" target="_blank" rel="noopener noreferrer" hidden>Open original</a>
+											<button type="button" data-viewer-action="close" autofocus>Close</button>
+										</div>
+									</header>
+									<div class="viewer-canvas">
+										<img alt="" draggable="false" hidden>
+										<p class="viewer-message" role="status"></p>
+									</div>
+									<footer class="viewer-footer">
+										<div class="viewer-controls" role="group" aria-label="Select image">
+											<button type="button" data-viewer-image="0" aria-pressed="false">Light curve</button>
+											<button type="button" data-viewer-image="1" aria-pressed="false">Cutout</button>
+										</div>
+										<div class="viewer-controls" role="group" aria-label="Zoom">
+											<button type="button" data-viewer-action="out" aria-label="Zoom out">−</button>
+											<button type="button" data-viewer-action="fit" class="viewer-fit" aria-label="Reset to fit">Fit</button>
+											<button type="button" data-viewer-action="in" aria-label="Zoom in">+</button>
+										</div>
+									<p class="viewer-hint viewer-hint-mouse">Scroll to zoom · Drag or Shift + arrows to pan · ← / → to switch images</p>
+										<p class="viewer-hint viewer-hint-touch">Pinch to zoom · Swipe to switch images at Fit</p>
+									</footer>
 								</dialog>
 							</article>
 
@@ -624,5 +701,6 @@
 			</div>
 
 			<script src="{{ url_for('static', path='/assets/js/main.js') }}"></script>
+			{% if user %}<script src="{{ url_for('static', path='/assets/js/notification-viewer.js') }}"></script>{% endif %}
 	</body>
 </html>

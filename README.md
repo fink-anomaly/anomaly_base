@@ -93,8 +93,9 @@ and invalid input/light curves return 422. No JSON/CSV report files accumulate
 on the server.
 
 **Deployment:** this compose file mounts a persistent directory over
-`/app/static`. Copy `static/assets/js/tns.js` and the updated `static/assets/js/main.js`
-into that mounted directory as part of deployment; rebuilding the image alone does not update files hidden
+`/app/static`. Copy `static/assets/js/tns.js`, `static/assets/js/main.js` and
+`static/assets/js/notification-viewer.js` into that mounted directory as part
+of deployment; rebuilding the image alone does not update files hidden
 by the mount. Existing application settings and database setup are still
 required.
 

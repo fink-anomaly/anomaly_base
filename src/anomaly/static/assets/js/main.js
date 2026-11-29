@@ -31,23 +31,14 @@
 	const tiles = document.getElementById('tiles');
 	if (!tiles) return;
 	const notificationStatus = document.getElementById('notification-status');
-	const notificationPreview = document.getElementById('notification-preview');
 
 	tiles.addEventListener('click', async (event) => {
-		const button = event.target.closest('button');
+		const button = event.target.closest('button[data-tag], button[data-action]');
 		if (!button) return;
 
 		const tile = button.closest('.tile');
 		const {id, ztfId, candidId} = tile.dataset;
 		const {tag, action} = button.dataset;
-		if (button.classList.contains('tile-preview')) {
-			const source = button.querySelector('img');
-			const preview = notificationPreview.querySelector('img');
-			preview.src = source.currentSrc || source.src;
-			preview.alt = source.alt;
-			notificationPreview.showModal();
-			return;
-		}
 		if (action === 'tns') {
 			document.getElementById('object_id').value = ztfId;
 			document.getElementById('remarks').value = 'Data provided by ZTF and processed by Fink';
