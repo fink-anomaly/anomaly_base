@@ -8,6 +8,7 @@ services:
     volumes:
       - .certs:/certs
       - /root/web_data:/app/static
+      - web_push_state:/var/lib/anomaly-base
     ports:
       - "443:443"
       - "8080:8080"
@@ -30,3 +31,6 @@ services:
       - "127.0.0.1:27017:27017"
     volumes:
       - /home/vps/mongodata:/data/db
+
+volumes:
+  web_push_state:

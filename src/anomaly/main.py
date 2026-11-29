@@ -5,12 +5,12 @@ import requests
 import telebot
 import uvicorn
 import datetime
-import re
 
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Response, status, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -39,10 +39,11 @@ from auth.jwt_handler import create_access_token
 from auth.jwt_handler import get_current_user_from_cookie, get_current_user_from_token
 from auth.authenticate import authenticate_cookie, oauth2_scheme_cookie
 from auth.webhook import validate_webhook_secret, verify_telegram_webhook
-from rendering import render_description
+from rendering import notification_is_visible, render_description
 from telegram_status import (
     CHECKING, CONFIGURATION_ERROR, bot_api_call, monitor_webhook, telegram_proxy_url, telegram_session,
 )
+from web_push import WebPush
 
 SERVICE_VERSION = 0.11
 
@@ -57,6 +58,7 @@ logger.add(sys.stdout, enqueue=True)
 @asynccontextmanager
 async def init_db(app: FastAPI):
     await settings.initialize_database()
+    app.state.web_push = await asyncio.to_thread(WebPush.load)
     app.state.telegram_warning = None
     app.state.telegram_proxy = None
     app.state.telegram_proxy_invalid = False
@@ -89,13 +91,16 @@ async def init_db(app: FastAPI):
             app.state.telegram_warning = CONFIGURATION_ERROR
             logger.warning(CONFIGURATION_ERROR)
 
+    push_task = asyncio.create_task(app.state.web_push.run()) if app.state.web_push else None
     try:
         yield
     finally:
-        if monitor is not None:
-            monitor.cancel()
+        tasks = [task for task in (monitor, push_task) if task is not None]
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
             with suppress(asyncio.CancelledError):
-                await monitor
+                await task
 
 
 bot = telebot.TeleBot(config['NOTIF']['master_pass'])
@@ -109,6 +114,23 @@ app.include_router(image_router, prefix='/images')
 templates = Jinja2Templates(directory="templates")
 settings = Settings()
 hash_password = HashPassword()
+
+
+@app.get('/notification-worker.js', include_in_schema=False)
+def notification_worker():
+    return FileResponse(
+        Path(__file__).with_name('notification-worker.js'), media_type='application/javascript',
+        headers={'Cache-Control': 'no-cache'},
+    )
+
+
+@app.get('/manifest.webmanifest', include_in_schema=False)
+def web_app_manifest():
+    return JSONResponse({
+        'id': '/', 'name': 'Anomaly Base', 'short_name': 'Anomaly Base',
+        'start_url': '/', 'scope': '/', 'display': 'standalone',
+        'theme_color': '#f4d8ce', 'background_color': '#ffffff',
+    }, media_type='application/manifest+json')
 
 
 
@@ -362,29 +384,6 @@ def extract_utc_timestamp(text):
     return timestamp_seconds
 
 
-def get_datetime_from_description(description: str) -> datetime.datetime | None:
-    """
-    Parses a description string, extracts the UTC timestamp,
-    and converts it to a datetime object.
-    """
-    if not description:
-        return None
-
-    match = re.search(r"UTC.*?([\d]{4}-[\d]{2}-[\d]{2}\s[\d:.]+)", description)
-    if not match:
-        return None
-
-    utc_str = match.group(1).strip()
-
-    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
-        try:
-            return datetime.datetime.strptime(utc_str, fmt)
-        except ValueError:
-            continue
-
-    return None
-
-
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     user = None
@@ -402,11 +401,8 @@ async def index(request: Request):
                 logger.exception('Could not load reaction history')
             tiles = await (await images.find_with_user(user.name)).to_list()
         now_utc = datetime.datetime.utcnow()
-        seven_days_ago = now_utc - datetime.timedelta(days=7)
-
         for obj in tiles:
-            tile_date = get_datetime_from_description(obj.description)
-            if not tile_date or tile_date < seven_days_ago:
+            if not notification_is_visible(obj.description, now_utc):
                 continue
 
             buf = attr_carrier()

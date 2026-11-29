@@ -94,11 +94,47 @@ on the server.
 
 **Deployment:** this compose file mounts a persistent directory over
 `/app/static`. Copy `static/assets/js/tns.js`, `static/assets/js/main.js` and
-`static/assets/js/notification-viewer.js` and `static/assets/js/notification-settings.js`
+`static/assets/js/notification-viewer.js`, `static/assets/js/notification-settings.js`
+and `static/assets/js/web-push.js`
 into that mounted directory as part
 of deployment; rebuilding the image alone does not update files hidden
 by the mount. Existing application settings and database setup are still
 required.
+
+## Web Push on phones
+
+Serve the cabinet over HTTPS and configure these variables in the API service's
+`.env`:
+
+```dotenv
+WEB_PUSH_VAPID_PRIVATE_KEY=<base64url encoded 32-byte VAPID private key>
+WEB_PUSH_VAPID_SUBJECT=mailto:operator@example.org
+```
+
+Generate the key once in an environment with `py-vapid` installed:
+
+```bash
+python -c 'from base64 import urlsafe_b64encode; from py_vapid import Vapid; v = Vapid(); v.generate_keys(); print(urlsafe_b64encode(v.private_key.private_numbers().private_value.to_bytes(32, "big")).decode().rstrip("="))'
+```
+
+Keep the key private and stable across deployments. The API derives the public
+key automatically. Compose stores subscriptions and the delivery queue in the
+`web_push_state` volume. For a standalone install, set `WEB_PUSH_DB_PATH` to a
+persistent private path if the default `/var/lib/anomaly-base/web-push.sqlite3`
+is unsuitable. Allow outbound HTTPS to the browser push providers: FCM, Mozilla
+Push and Apple Push. The Telegram proxy setting is independent of Web Push.
+
+Open **Settings → Device notifications** and enable notifications on each
+phone. On iPhone and iPad with iOS/iPadOS 16.4 or later, add the cabinet to the
+Home Screen and open it there before enabling notifications. Android users can
+enable notifications in a supported browser. Tapping an alert opens
+`/#notifications`.
+
+The queue is updated after a visible notification is saved. Closely spaced
+uploads can share one alert per device. Transient failures are retried, expired
+subscriptions are removed, and pending alerts expire after 24 hours. Alerts
+carry no object data on the lock screen. Signing out releases the subscription
+on that device.
 
 ## Per-account notification selection
 
@@ -136,7 +172,7 @@ environment. Node.js 18+ runs the frontend behavior tests without npm packages.
 ```bash
 python -m pip install -r requirements-test.txt
 python -m pytest -q
-node --test --experimental-test-coverage tests/js/tns.test.cjs
+node --test --experimental-test-coverage tests/js/*.test.cjs
 python -m coverage run --branch --source=src/anomaly -m pytest -q
 python -m coverage report --include='*/TNS/client.py,*/TNS/submit.py,*/TNS/report.py' --fail-under=100
 ```

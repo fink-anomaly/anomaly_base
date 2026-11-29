@@ -67,7 +67,9 @@ def test_server_validation_is_required_before_fink_reads_an_expression(client, h
 
     client.portal.call(seed_legacy_expression)
     assert client.get(SETTINGS, headers=headers).json() == preferences
-    assert client.get(SETTINGS, headers=fink_headers).json() == {'notification_count': 15, 'filter': None}
+    unverified = client.get(SETTINGS, headers=fink_headers)
+    assert unverified.json() == {'notification_count': 15, 'filter': None}
+    assert 'X-Fink-Filter-Validated' not in unverified.headers
     assert client.get(url, headers=headers).json() == {'result': 'needs_validation'}
     outcome = {'expression_hash': sha256(expression.encode()).hexdigest(), 'result': 'valid'}
     assert client.put(url, headers=headers, json=outcome).status_code == 403
@@ -78,7 +80,9 @@ def test_server_validation_is_required_before_fink_reads_an_expression(client, h
     monkeypatch.setattr(users, 'check_spark_filter', check)
     assert client.put(SETTINGS, headers=headers, json=preferences).json() == preferences
     check.assert_called_once_with(expression, 'reporter')
-    assert client.get(SETTINGS, headers=fink_headers).json() == preferences
+    verified = client.get(SETTINGS, headers=fink_headers)
+    assert verified.json() == preferences
+    assert verified.headers['X-Fink-Filter-Validated'] == '1'
     assert client.get(url, headers=headers).json() == outcome
 
     assert client.put(SETTINGS, headers=headers, json=preferences).status_code == 200
