@@ -144,7 +144,20 @@ async def telegram_webhook(request: Request):
     return {"status": "ok"}
 
 
+def telegram_notifications_row():
+    domain = config.get('SERVER', 'domen', fallback='').strip()
+    if not domain:
+        return []
+    return [{"text": "Open Notifications", "url": f"https://{domain}/#notifications"}]
+
+
 async def save_telegram_feedback(callback_query: CallbackQuery):
+    if re.fullmatch(r'(?:A|NA)_[^_]+_[^_]+', callback_query.data):
+        # Old messages name the alert but have no information about its account.
+        row = telegram_notifications_row()
+        keyboard = {"inline_keyboard": [row]} if row else None
+        return 'Choose the account and mark the object in Anomaly Base.', keyboard
+
     unavailable = ('This button is no longer available. Mark the object in Anomaly Base.', None)
     match = re.fullmatch(r'v2:(A|NA):([0-9a-f]{24}|[1-9][0-9]{0,18}):([0-9a-f]{24})', callback_query.data)
     if not match:
@@ -189,6 +202,8 @@ async def save_telegram_feedback(callback_query: CallbackQuery):
             ]
         ]
     }
+    if row := telegram_notifications_row():
+        inline_keyboard['inline_keyboard'].append(row)
     return f'{owner.name}: {card.ztf_id} marked {tag}.', inline_keyboard
 
 

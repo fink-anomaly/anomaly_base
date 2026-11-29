@@ -16,10 +16,14 @@ def upload(client, headers, **extra):
 
 
 def test_user_create(client):
+    from models.mongo import User
+
+    async def registered_user():
+        return await User.find_one(User.name == 'beta')
+
     response = client.post('/user/signup', json={'name': 'beta', 'password': 'testpwd'})
     assert response.status_code == 200
-    from models.mongo import User
-    user = client.portal.call(User.find_one, User.name == 'beta')
+    user = client.portal.call(registered_user)
     assert user.password != 'testpwd'
 
 
@@ -41,6 +45,7 @@ def test_login_failure(client, headers, username, password, status):
 def test_notification(client, headers, tmp_path):
     response = upload(client, headers)
     assert response.status_code == 200
+    assert response.json()['message'] == 'Images uploaded successfully'
     identifier = response.json()['id']
     # The original fixtures were named after the server's reversed upload slots.
     assert (tmp_path / 'static' / f'{identifier}_curve.png').read_bytes() == (FIXTURES / 'test_cutout.png').read_bytes()

@@ -246,6 +246,7 @@ def test_callback_uses_proxy_and_keeps_saved_reaction_on_acknowledgement_failure
 
 def test_shared_telegram_chat_keeps_reactions_with_the_owner_of_each_card(client, app_module, monkeypatch):
     bot_call = AsyncMock(return_value={'ok': True})
+    link_row = [{'text': 'Open Notifications', 'url': 'https://example.invalid/#notifications'}]
 
     @asynccontextmanager
     async def session(_proxy):
@@ -253,6 +254,7 @@ def test_shared_telegram_chat_keeps_reactions_with_the_owner_of_each_card(client
 
     monkeypatch.setattr(app_module, 'telegram_session', session)
     monkeypatch.setattr(app_module, 'bot_api_call', bot_call)
+    monkeypatch.setitem(app_module.config['SERVER'], 'domen', 'example.invalid')
 
     first, first_headers = upload_account_card(client, 'model_one', 123)
     second, _second_headers = upload_account_card(client, 'model_two', 123)
@@ -268,13 +270,17 @@ def test_shared_telegram_chat_keeps_reactions_with_the_owner_of_each_card(client
     assert 'model_one' in calls[0].kwargs['data']['text']
     assert 'model_two' in calls[2].kwargs['data']['text']
     for index, card in ((1, first), (3, second)):
-        keyboard = calls[index].kwargs['json']['reply_markup']['inline_keyboard'][0]
+        keyboard, notifications = calls[index].kwargs['json']['reply_markup']['inline_keyboard']
         assert [item['callback_data'] for item in keyboard] == [feedback_data('A', card), feedback_data('NA', card)]
+        assert notifications == link_row
 
     assert select_telegram_card(client, app_module, feedback_data('A', second), telegram_id=456).status_code == 200
     assert client.portal.call(read_reaction, '123', 'model_two').tag == 'NOT ANOMALY'
     assert select_telegram_card(client, app_module, 'NA_123_ZTF17aabvfza').status_code == 200
     assert client.portal.call(read_reaction, '123', 'model_one').tag == 'ANOMALY'
+    assert client.portal.call(read_reaction, '123', 'model_two').tag == 'NOT ANOMALY'
+    assert bot_call.await_args.args[2] == 'editMessageReplyMarkup'
+    assert bot_call.await_args.kwargs['json']['reply_markup'] == {'inline_keyboard': [link_row]}
 
     assert client.delete('/images/' + first['id'], headers=first_headers).status_code == 200
     assert select_telegram_card(client, app_module, feedback_data('NA', first)).status_code == 200

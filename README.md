@@ -217,9 +217,20 @@ registrations must therefore be updated when deploying this change; setting the
 environment variable alone does not change Telegram's registration. See the
 [official setWebhook contract](https://core.telegram.org/bots/api#setwebhook).
 
-Deploy Anomaly Base before updating the Fink anomaly notification sender.
-Fink shows the Anomaly Base account in each Telegram album and feedback message.
-Each feedback button applies to the uploaded card's account. Several accounts
-can share one Telegram chat and keep separate reactions to the same candidate.
-Buttons from older messages and deleted cards direct the user to label the
-object in Anomaly Base.
+Keep the existing database, static storage and `SECRET_KEY` when upgrading.
+This Telegram feedback change uses the existing account, card and reaction data.
+The upload response retains `message` and `id` and adds `telegram_feedback_key`.
+Make sure the existing webhook is registered with `TELEGRAM_WEBHOOK_SECRET`
+before enabling the new deployment.
+
+Deploy Anomaly Base before updating the Fink anomaly notification sender to
+enable the new feedback buttons. If the sender is updated first, it still
+uploads cards and delivers Telegram notifications with an **Open Notifications**
+link until the server includes `telegram_feedback_key` in its upload response.
+New feedback messages show the Anomaly Base account and include the same link
+alongside the buttons. The buttons apply only to the card's owner.
+
+Legacy buttons contain an alert ID without an account. When tapped after the
+upgrade, they leave reactions untouched and offer **Open Notifications** using
+`[SERVER] domen`. The user can sign in to the intended account and label the
+object there. A deleted card's button also leaves reactions untouched.
