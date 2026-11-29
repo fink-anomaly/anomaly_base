@@ -1,5 +1,4 @@
 from contextlib import contextmanager
-from datetime import datetime
 from functools import partial
 from pathlib import Path
 from struct import unpack
@@ -7,11 +6,10 @@ from tempfile import TemporaryDirectory
 
 from fastapi import UploadFile, Form
 from database import Database
-from fastapi import APIRouter, HTTPException, status, Depends, Request, Response
+from fastapi import APIRouter, HTTPException, status, Depends, Response
 from models.base_types import ImageDocument, ObjectId
 from auth.authenticate import authenticate
 from loguru import logger
-from rendering import notification_is_visible
 
 image_router = APIRouter(
     tags=["Uploads"]
@@ -73,7 +71,7 @@ def remove_images(image_id):
 
 
 @image_router.post("/upload")
-async def upload_images(request: Request, ztf_id: str, candid_id: str, image1: UploadFile, image2: UploadFile, description: str = Form(...), user: str = Depends(authenticate)):
+async def upload_images(ztf_id: str, candid_id: str, image1: UploadFile, image2: UploadFile, description: str = Form(...), user: str = Depends(authenticate)):
     image1_bytes = await image1.read()
     image2_bytes = await image2.read()
     if cutout_first(image1_bytes[:24], image2_bytes[:24]):
@@ -94,10 +92,6 @@ async def upload_images(request: Request, ztf_id: str, candid_id: str, image1: U
     except Exception:
         logger.exception('Could not store notification images')
         raise HTTPException(status_code=500, detail='Could not store notification images.') from None
-
-    push = getattr(request.app.state, 'web_push', None)
-    if push and notification_is_visible(description, datetime.utcnow()):
-        await push.enqueue(user, str(image_doc.id))
 
     return {
         "message": "Images uploaded successfully",

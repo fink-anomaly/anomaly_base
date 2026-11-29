@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, status, Depends, Form, Path, Request, Response
+from fastapi import APIRouter, HTTPException, status, Depends, Form, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from starlette.concurrency import run_in_threadpool
 from auth.jwt_handler import create_access_token
@@ -9,7 +9,6 @@ from auth.hash_password import HashPassword
 from auth.authenticate import authenticate, oauth2_scheme, verify_access_token
 import configparser
 from hashlib import sha256
-from typing import Annotated
 import os
 import aiohttp
 
@@ -19,7 +18,6 @@ from notification_settings import (
     SparkNotificationFilter, SparkValidationUnavailable, check_spark_filter,
 )
 from database.settings import Settings
-from web_push import PushSubscription, WebPush
 
 MODEL_SERVICE_IP = os.getenv('MODEL_SERVICE_IP')
 USE_MONGO = Settings().is_mongo()
@@ -39,37 +37,6 @@ config = configparser.ConfigParser()
 config.read("secret_data.ini")
 if not config.has_option('NOTIF', 'master_pass'):
     config['NOTIF'] = { 'master_pass':os.environ['TG_TOKEN'] }
-
-SubscriptionID = Annotated[str, Path(pattern=r'^[0-9a-f]{64}$')]
-
-
-def configured_push(request: Request) -> WebPush:
-    push = request.app.state.web_push
-    if push is None:
-        raise HTTPException(status_code=503, detail='Web Push is unavailable.')
-    return push
-
-
-@user_router.get('/web-push/config')
-async def push_config(request: Request, _user: str = Depends(authenticate)):
-    push = request.app.state.web_push
-    return {'application_server_key': push.public_key if push else None}
-
-
-@user_router.post('/web-push/subscriptions', status_code=201)
-async def register_push(subscription: PushSubscription, user: str = Depends(authenticate), push: WebPush = Depends(configured_push)):
-    await run_in_threadpool(push.store.subscribe, user, subscription)
-    return {'id': subscription.identifier}
-
-
-@user_router.get('/web-push/subscriptions/{identifier}')
-async def subscription_status(identifier: SubscriptionID, user: str = Depends(authenticate), push: WebPush = Depends(configured_push)):
-    return {'subscribed': await run_in_threadpool(push.store.subscribed, user, identifier)}
-
-
-@user_router.delete('/web-push/subscriptions/{identifier}', status_code=204)
-async def remove_push(identifier: SubscriptionID, user: str = Depends(authenticate), push: WebPush = Depends(configured_push)):
-    await run_in_threadpool(push.store.unsubscribe, user, identifier)
 
 @user_router.post("/signup")
 async def sign_user_up(user: User) -> dict:

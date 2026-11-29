@@ -4,7 +4,6 @@
 		<title>Anomaly base</title>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/main.css') }}"/>
 		<noscript><link rel="stylesheet" href="{{ url_for('static', path='/assets/css/noscript.css') }}"/></noscript>
 		<style>
@@ -104,8 +103,6 @@
 			#notification-settings-form label { display: block; }
 			#notification-expression { min-height: 7rem; font-family: monospace; }
 			#notification-settings-status { margin: 0.5rem 0 0; }
-			#web-push-settings button { min-height: 44px; }
-			#web-push-status { margin: 0.75rem 0; }
 
 			#main > .panel[hidden] { display: none; }
 			#nav a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
@@ -528,11 +525,6 @@
 
 							<article id="Settings" class="panel">
 								<div class="menu">
-									<section id="web-push-settings" class="menu-section" aria-labelledby="web-push-title">
-										<h2 id="web-push-title" class="section-title">Device notifications</h2>
-										<p id="web-push-status" role="status">Checking Web Push…</p>
-										<button id="web-push-toggle" type="button" disabled>Enable notifications</button>
-									</section>
 									<section class="menu-section">
 										<h2 class="section-title">Notification selection</h2>
 										<form id="notification-settings-form">
@@ -588,7 +580,6 @@
 
 									document.getElementById('logout-button').addEventListener('click', async () => {
 										try {
-											await window.releaseWebPush?.();
 											const response = await fetch('user/logout', {
 												method: 'POST',
 												credentials: 'include'
@@ -763,6 +754,5 @@
 			<script src="{{ url_for('static', path='/assets/js/main.js') }}"></script>
 			{% if user %}<script src="{{ url_for('static', path='/assets/js/notification-viewer.js') }}"></script>{% endif %}
 			{% if user %}<script src="{{ url_for('static', path='/assets/js/notification-settings.js') }}"></script>{% endif %}
-			{% if user %}<script src="{{ url_for('static', path='/assets/js/web-push.js') }}"></script>{% endif %}
 	</body>
 </html>
