@@ -1,6 +1,7 @@
 import os
 import asyncio
 from hmac import compare_digest
+from pathlib import Path
 import sys
 import requests
 import telebot
@@ -102,6 +103,9 @@ async def init_db(app: FastAPI):
 bot = telebot.TeleBot(config['NOTIF']['master_pass'])
 
 app = FastAPI(lifespan=init_db)
+# Compose mounts persistent image storage at /app/static. Serve release JavaScript
+# first so old files in that mount cannot shadow the scripts shipped with the API.
+app.mount("/static/assets/js", StaticFiles(directory=Path(__file__).with_name("web_js")), name="web_js")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 app.include_router(user_router,  prefix="/user")
 app.include_router(reactions_router, prefix="/reaction")

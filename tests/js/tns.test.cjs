@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const sourcePath = path.resolve(__dirname, '../../src/anomaly/static/assets/js/tns.js');
+const sourcePath = path.resolve(__dirname, '../../src/anomaly/web_js/tns.js');
 const source = fs.readFileSync(sourcePath, 'utf8');
 
 function response(data, status = 200) {

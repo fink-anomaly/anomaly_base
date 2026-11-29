@@ -92,13 +92,10 @@ Configuration errors return 503, unavailable upstream services return 502,
 and invalid input/light curves return 422. No JSON/CSV report files accumulate
 on the server.
 
-**Deployment:** this compose file mounts a persistent directory over
-`/app/static`. Copy `static/assets/js/tns.js`, `static/assets/js/main.js` and
-`static/assets/js/notification-viewer.js` and `static/assets/js/notification-settings.js`
-into that mounted directory as part
-of deployment; rebuilding the image alone does not update files hidden
-by the mount. Existing application settings and database setup are still
-required.
+Update the API after pulling the release with `docker compose up -d --build api`.
+The image includes the JavaScript from `src/anomaly/web_js` and serves it at
+`/static/assets/js/`. Existing images continue to use the persistent
+`/app/static` mount. Reload an open browser tab to load the updated scripts.
 
 ## Per-account notification selection
 
@@ -242,5 +239,4 @@ If multiple historical rows match, the user can edit each row in history.
 The upgrade preserves those rows and their IDs. MongoDB creates a sparse
 unique index for new labels. SQL writers serialize label changes by locking
 the account row within the write transaction. Deploy the updated API workers
-together so all writers use these rules, and refresh the mounted JavaScript
-files as described above.
+together so all writers use these rules.

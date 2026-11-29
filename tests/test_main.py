@@ -154,3 +154,17 @@ def test_duplicate_history_rows_can_be_selected_individually(client, headers):
     assert client.put('/reaction/' + second, headers=headers, json={'tag': payload['tag']}).status_code == 200
     labels = {row['_id']: row['tag'] for row in client.get('/reaction/').json()}
     assert labels == {first: 'ANOMALY', second: 'NOT ANOMALY'}
+
+
+def test_bundled_scripts_take_precedence_over_persistent_image_storage(client, tmp_path):
+    js = tmp_path / 'static' / 'assets' / 'js'
+    js.mkdir(parents=True)
+    bundled = Path(__file__).resolve().parents[1] / 'src' / 'anomaly' / 'web_js'
+    for filename in ('main.js', 'tns.js', 'notification-viewer.js', 'notification-settings.js'):
+        (js / filename).write_bytes(b'old script')
+        response = client.get('/static/assets/js/' + filename)
+        assert response.status_code == 200
+        assert response.content == (bundled / filename).read_bytes()
+        assert (js / filename).read_bytes() == b'old script'
+    (tmp_path / 'static' / '123_curve.png').write_bytes(b'previously uploaded image')
+    assert client.get('/static/123_curve.png').content == b'previously uploaded image'
