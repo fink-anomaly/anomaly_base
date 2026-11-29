@@ -5,7 +5,7 @@ import re
 import pandas as pd
 import requests
 
-from .client import TIMEOUT, TNSSettings, TNSUpstreamError, submit_report
+from .client import TIMEOUT, LightCurveRetrievalError, TNSSettings, submit_report
 from .report import build_report_api, extract_discovery_photometry_api
 
 
@@ -34,9 +34,9 @@ def tns_transfer(objectId, remarks, reporter, attype, outpath=None, *, settings=
         response.raise_for_status()
         records = response.json()
     except (requests.RequestException, ValueError) as exc:
-        raise TNSUpstreamError("Unable to retrieve the Fink light curve; nothing was submitted to TNS.") from exc
+        raise LightCurveRetrievalError("Unable to retrieve the Fink light curve; nothing was submitted to TNS.") from exc
     if not isinstance(records, list):
-        raise TNSUpstreamError("Fink returned an invalid light curve; nothing was submitted to TNS.")
+        raise LightCurveRetrievalError("Fink returned an invalid light curve; nothing was submitted to TNS.")
     data = pd.DataFrame.from_records(records)
     if data.empty or 'i:objectId' not in data or not data['i:objectId'].eq(objectId).all():
         raise ValueError("Fink returned no matching light curve for this object.")

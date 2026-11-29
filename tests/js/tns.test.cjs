@@ -6,8 +6,8 @@ const vm = require('node:vm');
 const sourcePath = path.resolve(__dirname, '../../src/anomaly/web_js/tns.js');
 const source = fs.readFileSync(sourcePath, 'utf8');
 
-function response(data, status = 200) {
-    return {ok: status < 400, status, async json() {return data;}};
+function response(data, status = 200, headers = {}) {
+    return {ok: status < 400, status, headers: new Headers(headers), async json() {return data;}};
 }
 
 // Only browser boundaries are simulated; every test executes the shipped JS.
@@ -37,7 +37,8 @@ async function page({environment = 'sandbox', configStatus = 200, submit, status
             calls.push({url, options});
             if (url === '/user/tns/config') return response(configStatus === 200 ? {environment} : {detail: 'Not configured'}, configStatus);
             if (url === '/user/submitTNS') return submit ? submit() : response({report_id: 42, environment, status: 'pending'}, 202);
-            return status ? status() : response({report_id: 42, environment, status: 'submitted', feedback: {message: '<script>test</script>'}});
+            const reportId = Number(new URL(url, 'https://example.invalid').pathname.split('/').pop());
+            return status ? status() : response({report_id: reportId, environment, status: 'submitted', feedback: {message: '<script>test</script>'}});
         }
     });
     vm.runInContext(source, context, {filename: sourcePath});
@@ -125,6 +126,15 @@ for (const code of [403, 409, 422, 503]) {
     });
 }
 
+test('Fink retrieval failure allows an explicit retry before any receipt', async () => {
+    const p = await page({submit: () => response({detail: 'Fink is unavailable.'}, 502, {'X-TNS-Submission': 'not-sent'})});
+    await p.send();
+    assert.equal(p.posts().length, 1);
+    assert.match(p.elements['tns-result'].textContent, /submit again/);
+    await p.send();
+    assert.equal(p.posts().length, 2);
+});
+
 for (const failure of ['network', 'non-json', 'http-502']) {
     test(`ambiguous ${failure} error never retries the submission`, async () => {
         const p = await page({submit: () => {
@@ -200,4 +210,23 @@ test('an older server replying from another environment cannot confirm the recei
     await p.check();
     assert.match(p.elements['tns-result'].textContent, /different TNS environment/);
     assert.doesNotMatch(p.elements['tns-result'].textContent, /confirms/);
+});
+
+test('manual rejection unlocks only the object associated with that receipt', async () => {
+    let rejected = false;
+    let id = 42;
+    const p = await page({status: () => response({
+        report_id: id, environment: 'sandbox', status: rejected ? 'rejected' : 'pending'
+    })});
+    await p.send();
+    rejected = true;
+    p.elements['tns-report-id'].value = id = 99;
+    await p.check();
+    await p.send();
+    assert.equal(p.posts().length, 1);
+    p.elements['tns-report-id'].value = id = 42;
+    await p.check();
+    assert.match(p.elements['tns-result'].textContent, /rejected/);
+    await p.send();
+    assert.equal(p.posts().length, 2);
 });

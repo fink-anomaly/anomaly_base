@@ -81,8 +81,12 @@ class Database:
         return result.deleted_count > 0
 
     async def find_with_user(self, name: str) -> List:
-        search_result = self.model.find_many({"user": name}) if name != 'admin' else self.model.find_all()
-        return search_result
+        if name == 'admin':
+            return self.model.find_all()
+        return await self.find_by_owner(name)
+
+    async def find_by_owner(self, name: str):
+        return self.model.find_many({"user": name})
 
     async def record_label(self, user, ztf_id, candid_id, tag, changed_at):
         """Return the previous tag, or None for a newly created reaction."""

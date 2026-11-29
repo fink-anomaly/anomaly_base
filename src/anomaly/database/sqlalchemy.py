@@ -47,6 +47,8 @@ class Base(SQLModel, table=False):
         with Session(cls.engine) as sess:
             return cls.rows( [ i for (i,) in sess.execute(select(cls).where(cls.user == name)).all() ] )
 
+    find_by_owner = find_with_user
+
     @classmethod
     async def find_with_ztfid(cls, ztfid, user):
         with Session(cls.engine) as sess:

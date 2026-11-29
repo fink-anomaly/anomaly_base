@@ -6,8 +6,14 @@ services:
     image: anomaly_base:latest
     restart: always
     volumes:
-      - .certs:/certs
+      - ./.certs:/certs:ro
       - /root/web_data:/app/static
+      - type: bind
+        source: ${ANOMALY_CONFIG_FILE:-/dev/null}
+        target: /run/anomaly-config.ini
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "443:443"
       - "8080:8080"

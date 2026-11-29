@@ -10,12 +10,45 @@ from unittest.mock import AsyncMock, Mock
 import aiohttp
 from aiohttp_socks import ProxyConnectionError
 import pytest
+import requests
 
 import telegram_status
 from tests.test_main import upload
 
 
 WEBHOOK_URL = 'https://example.invalid/telegram-webhook'
+
+
+@pytest.mark.parametrize(('result', 'feedback'), [
+    (requests.ConnectTimeout('private diagnostic'), 'Could not confirm'),
+    (requests.ReadTimeout('private diagnostic'), 'Could not confirm'),
+    (503, 'Could not confirm'),
+    (401, 'Check your username and password'),
+    (200, 'successfully linked'),
+])
+def test_account_link_has_bounded_request_and_safe_reply(app_module, monkeypatch, result, feedback):
+    monkeypatch.setitem(app_module.config['SERVER'], 'domen', 'example.invalid')
+    monkeypatch.setitem(app_module.users, 42, {'name': 'alice'})
+    post = Mock()
+    if isinstance(result, Exception):
+        post.side_effect = result
+    else:
+        post.return_value = SimpleNamespace(status_code=result, text='private diagnostic')
+    reply = Mock()
+    monkeypatch.setattr(app_module.requests, 'post', post)
+    monkeypatch.setattr(app_module, 'send_bot_message', reply)
+
+    app_module.save_password(SimpleNamespace(text='test-password', from_user=SimpleNamespace(id=42)))
+
+    post.assert_called_once_with(
+        'https://example.invalid:443/user/connect',
+        json={'name': 'alice', 'password': 'test-password', 'tg_id': '42'},
+        timeout=(5, 10), allow_redirects=False,
+    )
+    reply.assert_called_once()
+    chat, message = reply.call_args.args
+    assert chat == 42 and feedback in message
+    assert 'private diagnostic' not in message and 'test-password' not in message
 
 
 def upload_account_card(client, username, telegram_id):

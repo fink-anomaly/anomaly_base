@@ -86,6 +86,18 @@ def test_missing_configuration_is_actionable(api, monkeypatch):
     assert 'TNS_KEY' in response.json()['detail']
 
 
+def test_fink_retrieval_timeout_marks_report_as_unsent(api, monkeypatch):
+    import requests
+    client, _, headers = api
+    post = Mock(side_effect=requests.Timeout())
+    monkeypatch.setattr(requests, 'post', post)
+    response = client.post('/user/submitTNS', data=form_data(), headers=headers)
+    assert response.status_code == 502
+    assert response.headers['X-TNS-Submission'] == 'not-sent'
+    post.assert_called_once()
+    assert post.call_args.args[0].startswith('https://api.fink-portal.org/')
+
+
 def test_status_only_retrieves_existing_receipt(api, monkeypatch):
     client, users, headers = api
     reply = Mock(return_value={'status': 'submitted', 'report_id': 42, 'environment': 'sandbox'})

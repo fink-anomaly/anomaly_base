@@ -5,30 +5,29 @@ FastAPI+MongoDB based web service for storing partitioned anomalous light curves
 
 # Manual
 
-To run the anomaly base, the following steps should be performed:
-1) Place the `secret_data.ini` file with this content in the project directory (on the same level as `docker-compose.yml`):
-```
-[NOTIF]
-master_pass = <YOUR_TG_API_TOKEN>
-```
-and the `.env` file with the following content:
-```
-MONGO_INITDB_ROOT_USERNAME=<YOUR_MONGO_USERNAME>
-MONGO_INITDB_ROOT_PASSWORD=<YOUR_MONGO_PASSWORD>
-DATABASE_URL=mongodb://<MONGO_USERNAME>:<MONGO_USERNAME>@database:27017/
-SECRET_KEY=<YOUR_SECRET_KEY>
-TG_TOKEN=<YOUR_TG_API_TOKEN>
-```
-(I realize that duplicating TG_TOKEN -- this is strange, and will fix it in the future)
+1. Create a `.env` file next to `docker-compose.yml`. Use the credentials for your database and URL-encode special characters in the MongoDB URI.
 
-2) Create a certs folder (on the same level as the `docker-compose.yml` file), save the SSL certificates in it;
-3) In the `docker-compose.yml` file, replace the paths `/home/vps/web_data`, `/home/vps/mongodata`, `/home/vps/mongobackups` and `/home/vps/anomaly_base/mongo_backup.sh` with your own.
-4) Replace the domain name in this line with your own: [here](https://github.com/fink-anomaly/anomaly_base/blob/new_design/main.py#L152) and [here](https://github.com/fink-anomaly/anomaly_base/blob/new_design/main.py#L301).
-5) Execute the commands in the project directory:
-```bash
-docker-compose build
-docker-compose up
-```
+   ```dotenv
+   MONGO_INITDB_ROOT_USERNAME=<YOUR_MONGO_USERNAME>
+   MONGO_INITDB_ROOT_PASSWORD=<YOUR_MONGO_PASSWORD>
+   DATABASE_URL=mongodb://<MONGO_USERNAME>:<MONGO_PASSWORD>@database:27017/
+   SECRET_KEY=<YOUR_SECRET_KEY>
+   TG_TOKEN=<YOUR_TG_API_TOKEN>
+   ```
+
+2. To enable automatic Telegram webhook registration, add `ANOMALY_CONFIG_FILE=./secret_data.ini` and `TELEGRAM_WEBHOOK_SECRET=<RANDOM_URL_SAFE_SECRET>` to `.env`. Create `secret_data.ini` beside the Compose file with your public hostname.
+
+   ```ini
+   [SERVER]
+   init_bot = true
+   domen = anomaly.example.org
+   ```
+
+   Both Compose files mount the selected INI read-only. Its entries override matching entries in the application's existing `secret_data.ini`. With `ANOMALY_CONFIG_FILE` unset, the container reads its existing configuration. The bot uses `TG_TOKEN` when the INI omits `[NOTIF] master_pass`.
+
+3. For HTTPS served by the API, put `privkey.pem` and `fullchain.pem` in `./.certs/` beside `docker-compose.yml`. The previous chain filename `fullchainl.pem` is also supported. With TLS terminated by a reverse proxy, point the proxy at port 8080 and leave that directory empty.
+4. Set the two data bind mounts in `docker-compose.yml` to your host's directories for uploaded files and MongoDB. On an existing deployment, keep their current paths.
+5. For a first installation, run `docker compose up -d --build` from the project directory.
 
 ## TNS discovery reports
 
@@ -92,10 +91,10 @@ Configuration errors return 503, unavailable upstream services return 502,
 and invalid input/light curves return 422. No JSON/CSV report files accumulate
 on the server.
 
-Update the API after pulling the release with `docker compose up -d --build api`.
+When the existing database is running and healthy, update only the API after pulling the release with `docker compose up -d --no-deps --build api`.
 The image includes the JavaScript from `src/anomaly/web_js` and serves it at
 `/static/assets/js/`. Existing images continue to use the persistent
-`/app/static` mount. Reload an open browser tab to load the updated scripts.
+`/app/static` mount. The image also supplies styles, fonts and site images for a fresh data volume. Existing custom styles and images in the volume take precedence. Reload an open browser tab to load the updated scripts.
 
 ## Per-account notification selection
 

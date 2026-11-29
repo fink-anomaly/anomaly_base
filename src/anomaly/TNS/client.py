@@ -22,6 +22,10 @@ class TNSUpstreamError(Exception):
     pass
 
 
+class LightCurveRetrievalError(TNSUpstreamError):
+    """Fetching the Fink input failed before submission to TNS."""
+
+
 @dataclass(frozen=True)
 class TNSSettings:
     key: str = field(repr=False)
@@ -36,7 +40,7 @@ class TNSSettings:
     @classmethod
     def load(cls):
         config = configparser.ConfigParser(interpolation=None)
-        config.read("secret_data.ini")
+        config.read(["secret_data.ini", "/run/anomaly-config.ini"])
 
         def option(name, default=""):
             return os.getenv("TNS_" + name.upper(), config.get("TNS", name, fallback=default)).strip()

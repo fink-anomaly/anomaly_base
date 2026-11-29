@@ -3,7 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from starlette.concurrency import run_in_threadpool
 from auth.jwt_handler import create_access_token
 from TNS.submit import tns_transfer
-from TNS.client import TNSSettings, TNSConfigurationError, TNSUpstreamError, report_reply
+from TNS.client import LightCurveRetrievalError, TNSSettings, TNSConfigurationError, TNSUpstreamError, report_reply
 from database import Database
 from auth.hash_password import HashPassword
 from auth.authenticate import authenticate, oauth2_scheme, verify_access_token
@@ -34,7 +34,7 @@ users = Database(User)
 hash_password = HashPassword()
 
 config = configparser.ConfigParser()
-config.read("secret_data.ini")
+config.read(["secret_data.ini", "/run/anomaly-config.ini"])
 if not config.has_option('NOTIF', 'master_pass'):
     config['NOTIF'] = { 'master_pass':os.environ['TG_TOKEN'] }
 
@@ -154,6 +154,8 @@ def tns_call(function, *args, **kwargs):
         return function(*args, **kwargs)
     except TNSConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except LightCurveRetrievalError as exc:
+        raise HTTPException(status_code=502, detail=str(exc), headers={"X-TNS-Submission": "not-sent"}) from exc
     except TNSUpstreamError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ValueError as exc:

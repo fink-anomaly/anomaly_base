@@ -106,7 +106,7 @@ app = FastAPI(lifespan=init_db)
 # Compose mounts persistent image storage at /app/static. Serve release JavaScript
 # first so old files in that mount cannot shadow the scripts shipped with the API.
 app.mount("/static/assets/js", StaticFiles(directory=Path(__file__).with_name("web_js")), name="web_js")
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory="static", packages=[("web_assets", "public")]), name="static")
 app.include_router(user_router,  prefix="/user")
 app.include_router(reactions_router, prefix="/reaction")
 app.include_router(image_router, prefix='/images')
@@ -278,7 +278,7 @@ async def all_users_reactions():
     users_info = []
     for obj in all_users:
         username = obj.name
-        events = await reactions.find_with_user(username)
+        events = await reactions.find_by_owner(username)
         events = await events.to_list()
         events = [dict(obj) for obj in events]
 
@@ -506,24 +506,39 @@ def save_login(message):
 
 def save_password(message):
     password, tg_id = message.text, message.from_user.id
-    r = requests.post(f'https://{config["SERVER"]["domen"]}:443/user/connect', json={
-        'name': users[tg_id]['name'],
-        'password': password,
-        'tg_id': str(tg_id)
-    })
-    if r.status_code != 200:
-        send_bot_message(tg_id, f'The server returned the error {r.status_code}. Error text: {r.text}')
+    username = users[tg_id]['name']
+    domain = config.get('SERVER', 'domen', fallback='').strip()
+    if not domain:
+        send_bot_message(tg_id, 'Account linking is unavailable. Contact the service administrator.')
+        return
+    try:
+        response = requests.post(
+            f'https://{domain}:443/user/connect',
+            json={'name': username, 'password': password, 'tg_id': str(tg_id)},
+            timeout=(5, 10), allow_redirects=False,
+        )
+    except requests.RequestException:
+        send_bot_message(tg_id, 'Could not confirm the account link. Try /connect again later.')
+        return
+    if response.status_code == 200:
+        send_bot_message(tg_id, f'Login {username} has been successfully linked to tg_id {tg_id}')
+    elif response.status_code in (401, 404):
+        send_bot_message(tg_id, 'Check your username and password, then try /connect again.')
     else:
-        send_bot_message(tg_id, f'Login {users[tg_id]["name"]} has been successfully linked to tg_id {tg_id}')
+        send_bot_message(tg_id, 'Could not confirm the account link. Try /connect again later.')
 
+
+
+def tls_files(*directories):
+    for directory in directories:
+        key = directory / 'privkey.pem'
+        for filename in ('fullchain.pem', 'fullchainl.pem'):
+            chain = directory / filename
+            if key.is_file() and chain.is_file():
+                return {'ssl_keyfile': str(key), 'ssl_certfile': str(chain)}
+    return {}
 
 
 if __name__ == '__main__':
-    keypath = "certs/privkey.pem"
-    certpath = "certs/fullchainl.pem"
-    if os.path.isfile(keypath) and os.path.isfile(certpath):
-        uvicorn.run("main:app", host="0.0.0.0", port=443, reload=True,
-            ssl_keyfile=keypath,
-            ssl_certfile=certpath)
-    else:
-        uvicorn.run("main:app", host="0.0.0.0", port=8080, reload=False)
+    tls = tls_files(Path('/certs'), Path('certs'))
+    uvicorn.run(app, host="0.0.0.0", port=443 if tls else 8080, **tls)

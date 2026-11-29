@@ -2,8 +2,8 @@ version: "3.4"
 
 services:
   api:
-    build: /src/anomaly
-    image: anomaly_base:latest
+    build: ./src/anomaly
+    image: anomaly_base:test
     restart: always
     ports:
       - "8080:8080"
@@ -11,8 +11,12 @@ services:
       - .env
     volumes:
       - ./static:/app/static
-      - .certs:/certs
-      - .:/app
+      - type: bind
+        source: ${ANOMALY_CONFIG_FILE:-/dev/null}
+        target: /run/anomaly-config.ini
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       - database
   database:

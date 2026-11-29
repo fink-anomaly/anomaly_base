@@ -91,6 +91,23 @@ def test_delete_image(client, headers):
     assert client.delete(f'/images/{identifier}', headers=headers).status_code == 404
 
 
+def test_reaction_export_groups_admin_and_reporter_separately(client, headers, app_module):
+    from models.mongo import User
+
+    async def add_admin_data():
+        await User(name='admin', password='unused').insert()
+        await app_module.reactions.record_label('admin', OID, '234', 'NOT ANOMALY', '2026-01-02')
+
+    client.portal.call(add_admin_data)
+    response = client.post('/reaction/new', headers=headers, json={'ztf_id': OID, 'candid_id': '123', 'tag': 'ANOMALY'})
+    assert response.status_code == 200
+    rows = {row['model_name']: row for row in client.get('/all_users_reactions').json()}
+    assert rows['admin']['positive'] == []
+    assert rows['admin']['negative'] == [{'ztf_id': OID, 'candid_id': '234'}]
+    assert rows['admin']['reactions'] == ['NOT ANOMALY']
+    assert rows['reporter']['positive'] == [{'ztf_id': OID, 'candid_id': '123'}]
+
+
 def test_unauthenticated_writes_are_rejected(client):
     assert client.post('/reaction/new', json={'ztf_id': OID, 'tag': 'ANOMALY'}).status_code == 401
     assert upload(client, {}).status_code == 401
@@ -168,3 +185,32 @@ def test_bundled_scripts_take_precedence_over_persistent_image_storage(client, t
         assert (js / filename).read_bytes() == b'old script'
     (tmp_path / 'static' / '123_curve.png').write_bytes(b'previously uploaded image')
     assert client.get('/static/123_curve.png').content == b'previously uploaded image'
+
+
+def test_empty_volume_serves_release_styles_fonts_and_images(client, tmp_path):
+    for path in ('assets/css/main.css', 'assets/css/images/bg.jpg', 'assets/webfonts/fa-solid-900.woff2',
+                 'images/fink.jpg'):
+        response = client.get('/static/' + path)
+        assert response.status_code == 200 and response.content
+    custom = tmp_path / 'static' / 'images' / 'fink.jpg'
+    custom.parent.mkdir()
+    custom.write_bytes(b'custom site logo')
+    assert client.get('/static/images/fink.jpg').content == custom.read_bytes()
+
+
+def test_tls_uses_matching_key_and_chain_with_legacy_fallback(app_module, tmp_path):
+    mounted = tmp_path / 'mounted'
+    local = tmp_path / 'local'
+    mounted.mkdir()
+    local.mkdir()
+    pair = app_module.tls_files
+    assert pair(mounted, local) == {}
+    (mounted / 'privkey.pem').touch()
+    (local / 'fullchainl.pem').touch()
+    assert pair(mounted, local) == {}
+    (local / 'privkey.pem').touch()
+    assert pair(mounted, local)['ssl_certfile'] == str(local / 'fullchainl.pem')
+    (mounted / 'fullchain.pem').touch()
+    assert pair(mounted, local) == {
+        'ssl_keyfile': str(mounted / 'privkey.pem'), 'ssl_certfile': str(mounted / 'fullchain.pem'),
+    }

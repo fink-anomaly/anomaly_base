@@ -8,7 +8,7 @@
     const check = document.getElementById('tns-check');
     let environment;
     let busy = false;
-    const sentObjects = new Set();
+    const sentObjects = new Map();
     let storageKey;
 
     function remember(reportId) {
@@ -26,6 +26,7 @@
             const message = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
             const error = new Error(message || `Request failed (${response.status})`);
             error.status = response.status;
+            error.notSent = response.status === 502 && response.headers.get('X-TNS-Submission') === 'not-sent';
             throw error;
         }
         return data;
@@ -45,6 +46,12 @@
     async function checkStatus(reportId) {
         const data = await request(`/user/tns/reports/${encodeURIComponent(reportId)}?environment=${encodeURIComponent(environment)}`);
         if (data.environment !== environment) throw new Error('The report belongs to a different TNS environment.');
+        if (String(data.report_id) !== String(reportId)) throw new Error('TNS returned a different report ID.');
+        if (data.status === 'rejected') {
+            for (const [objectId, id] of sentObjects) {
+                if (id === String(reportId)) sentObjects.delete(objectId);
+            }
+        }
         show(data);
         return data.status;
     }
@@ -80,24 +87,28 @@
         feedback.textContent = '';
         // Even a lost HTTP response can follow a successful submission. Do not
         // automatically send another copy after any ambiguous failure.
-        sentObjects.add(objectId);
+        sentObjects.set(objectId, null);
         let hasReceipt = false;
         try {
             const data = await request('/user/submitTNS', {method: 'POST', body: new FormData(form)});
             hasReceipt = true;
             receipt.value = data.report_id;
+            sentObjects.set(objectId, String(data.report_id));
             remember(data.report_id);
             show(data);
             for (let attempt = 0; attempt < 10; attempt++) {
                 await new Promise(resolve => setTimeout(resolve, 3000));
                 const status = await checkStatus(data.report_id);
-                if (status === 'rejected') sentObjects.delete(objectId);
                 if (status !== 'pending') return;
             }
             result.textContent += ' Keep this report ID and use Check status later; do not submit another copy.';
         } catch (error) {
-            if (!hasReceipt && [403, 409, 422, 503].includes(error.status)) sentObjects.delete(objectId);
-            result.textContent = `Error: ${error.message} Check TNS before resubmitting; no automatic retry was made.`;
+            if (!hasReceipt && (error.notSent || [403, 409, 422, 503].includes(error.status))) {
+                sentObjects.delete(objectId);
+                result.textContent = `Error: ${error.message} You can submit again after resolving the issue.`;
+            } else {
+                result.textContent = `Error: ${error.message} Check TNS before resubmitting; no automatic retry was made.`;
+            }
         } finally {
             busy = false;
             send.disabled = false;
