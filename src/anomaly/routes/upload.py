@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
+from struct import unpack
 from tempfile import TemporaryDirectory
 
 from fastapi import UploadFile, Form
@@ -19,6 +20,31 @@ images = Database(ImageDocument)
 
 def image_paths(image_id):
     return [Path('static') / f'{image_id}_{kind}.png' for kind in ('curve', 'cutout')]
+
+
+def png_dimensions(header):
+    if len(header) < 24 or header[:16] != b'\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR':
+        return None
+    width, height = unpack('>II', header[16:24])
+    return (width, height) if width and height else None
+
+
+def cutout_first(first_header, second_header):
+    first = png_dimensions(first_header)
+    second = png_dimensions(second_header)
+    # Fink generates a square science stamp and a landscape light curve.
+    return first and second and first[0] == first[1] and second[0] >= second[1] * 1.5
+
+
+def notification_image_paths(image_id):
+    curve, cutout = image_paths(image_id)
+    try:
+        with curve.open('rb') as first, cutout.open('rb') as second:
+            if cutout_first(first.read(24), second.read(24)):
+                return cutout, curve
+    except OSError:
+        pass
+    return curve, cutout
 
 
 @contextmanager
@@ -48,6 +74,8 @@ def remove_images(image_id):
 async def upload_images(ztf_id: str, candid_id: str, image1: UploadFile, image2: UploadFile, description: str = Form(...), user: str = Depends(authenticate)):
     image1_bytes = await image1.read()
     image2_bytes = await image2.read()
+    if cutout_first(image1_bytes[:24], image2_bytes[:24]):
+        image1_bytes, image2_bytes = image2_bytes, image1_bytes
 
     image_doc = ImageDocument(
         description=description,

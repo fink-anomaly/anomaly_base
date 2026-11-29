@@ -28,7 +28,7 @@ from models.base_types import User
 from routes.users import users as users_base
 from routes.reactions import reactions
 from routes.reactions import reactions_router
-from routes.upload import image_router
+from routes.upload import image_router, notification_image_paths
 from routes.upload import images
 from routes.users import config
 from routes.users import get_postfix_by_tgid
@@ -410,8 +410,9 @@ async def index(request: Request):
                 continue
 
             buf = attr_carrier()
-            buf.cutout = f"static/{obj.id}_cutout.png"
-            buf.curve = f"static/{obj.id}_curve.png"
+            curve, cutout = notification_image_paths(obj.id)
+            buf.curve = curve.as_posix()
+            buf.cutout = cutout.as_posix()
             buf.description = render_description(obj.description)
             buf.ztf_id = obj.ztf_id
             buf.id = obj.id

@@ -42,8 +42,31 @@ def test_notification(client, headers, tmp_path):
     response = upload(client, headers)
     assert response.status_code == 200
     identifier = response.json()['id']
-    assert (tmp_path / 'static' / f'{identifier}_curve.png').read_bytes() == (FIXTURES / 'test_curve.png').read_bytes()
-    assert (tmp_path / 'static' / f'{identifier}_cutout.png').read_bytes() == (FIXTURES / 'test_cutout.png').read_bytes()
+    # The original fixtures were named after the server's reversed upload slots.
+    assert (tmp_path / 'static' / f'{identifier}_curve.png').read_bytes() == (FIXTURES / 'test_cutout.png').read_bytes()
+    assert (tmp_path / 'static' / f'{identifier}_cutout.png').read_bytes() == (FIXTURES / 'test_curve.png').read_bytes()
+
+
+def test_existing_fink_notification_opens_correct_images(client, headers, tmp_path):
+    from datetime import datetime
+    from bs4 import BeautifulSoup
+    from models.mongo import ImageDocument
+
+    now = datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S.%f')
+
+    async def insert_legacy_card():
+        card = ImageDocument(user='reporter', ztf_id=OID, description='UTC: ' + now)
+        await card.insert()
+        return str(card.id)
+
+    card_id = client.portal.call(insert_legacy_card)
+    static = tmp_path / 'static'
+    (static / f'{card_id}_curve.png').write_bytes((FIXTURES / 'test_curve.png').read_bytes())
+    (static / f'{card_id}_cutout.png').write_bytes((FIXTURES / 'test_cutout.png').read_bytes())
+    client.cookies.set('access_token', headers['Authorization'])
+    page = BeautifulSoup(client.get('/').text, 'html.parser')
+    assert page.select_one('#tiles img[alt="Light curve"]')['src'] == f'static/{card_id}_cutout.png'
+    assert page.select_one('#tiles img[alt="Cutout"]')['src'] == f'static/{card_id}_curve.png'
 
 
 def test_mark_anomaly(client, headers):
