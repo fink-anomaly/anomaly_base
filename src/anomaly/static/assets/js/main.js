@@ -61,9 +61,9 @@
 				method: 'DELETE', headers: {'Authorization': token_}
 			});
 			if (!response.ok && response.status !== 404) throw new Error();
-		} catch {
+		} catch (error) {
 			status.textContent = savedTag ? 'Label saved. Could not remove the notification. Retry removal.'
-				: tag ? 'Could not save the label. Try again.' : 'Could not remove the notification. Try again.';
+				: tag ? (error.message || 'Could not save the label. Try again.') : 'Could not remove the notification. Try again.';
 			buttons.forEach((control) => { control.disabled = Boolean(savedTag && control.dataset.tag); });
 			if (savedTag) tile.querySelector('[data-action="remove"]').textContent = 'Retry removal';
 			return;

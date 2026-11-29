@@ -189,9 +189,13 @@ def submit_form(
 
 
 @user_router.get("/tns/reports/{report_id}")
-def get_tns_report(report_id: int, settings: TNSSettings = Depends(authorized_tns_settings)) -> dict:
+def get_tns_report(report_id: int, environment: str | None = None, settings: TNSSettings = Depends(authorized_tns_settings)) -> dict:
     if report_id <= 0:
         raise HTTPException(status_code=422, detail="Report ID must be positive.")
+    if environment is None:
+        raise HTTPException(status_code=409, detail="Reload the page and check the receipt in its original TNS environment.")
+    if environment != settings.environment:
+        raise HTTPException(status_code=409, detail="The TNS environment changed. Check this receipt in its original environment.")
     return tns_call(report_reply, settings, report_id)
 
 

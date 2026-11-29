@@ -55,7 +55,7 @@ def test_registered_user_cannot_use_shared_bot(api, monkeypatch):
     monkeypatch.setattr(users, 'tns_transfer', transfer)
     headers = {'Authorization': 'Bearer ' + users.create_access_token('someone_else')}
     assert client.post('/user/submitTNS', data=form_data(), headers=headers).status_code == 403
-    assert client.get('/user/tns/reports/42', headers=headers).status_code == 403
+    assert client.get('/user/tns/reports/42', params={'environment': 'sandbox'}, headers=headers).status_code == 403
     transfer.assert_not_called()
 
 
@@ -92,7 +92,7 @@ def test_status_only_retrieves_existing_receipt(api, monkeypatch):
     transfer = Mock()
     monkeypatch.setattr(users, 'report_reply', reply)
     monkeypatch.setattr(users, 'tns_transfer', transfer)
-    response = client.get('/user/tns/reports/42', headers=headers)
+    response = client.get('/user/tns/reports/42', params={'environment': 'sandbox'}, headers=headers)
     assert response.status_code == 200
     assert response.json()['status'] == 'submitted'
     assert reply.call_args.args[1] == 42
@@ -159,6 +159,18 @@ def test_real_transfer_route_to_feedback(api, settings, light_curve, monkeypatch
     receipt = client.post('/user/submitTNS', data=form_data(), headers=headers)
     assert receipt.status_code == 202
     assert receipt.json()['report_id'] == 42
-    assert client.get('/user/tns/reports/42', headers=headers).json()['status'] == 'pending'
-    assert client.get('/user/tns/reports/42', headers=headers).json()['status'] == 'submitted'
+    assert client.get('/user/tns/reports/42', params={'environment': 'sandbox'}, headers=headers).json()['status'] == 'pending'
+    assert client.get('/user/tns/reports/42', params={'environment': 'sandbox'}, headers=headers).json()['status'] == 'submitted'
     assert [call.args[0].split('/api')[-1] for call in post.call_args_list[1:]] == ['/set/bulk-report', '/get/bulk-report-reply', '/get/bulk-report-reply']
+
+
+def test_receipt_from_previous_environment_never_polls_other_tns(api, monkeypatch):
+    client, users, headers = api
+    original = client.get('/user/tns/config', headers=headers).json()['environment']
+    monkeypatch.setenv('TNS_ENVIRONMENT', 'production')
+    upstream = Mock()
+    monkeypatch.setattr(users, 'report_reply', upstream)
+    for params in ({'environment': original}, {}):
+        response = client.get('/user/tns/reports/42', params=params, headers=headers)
+        assert response.status_code == 409
+    upstream.assert_not_called()

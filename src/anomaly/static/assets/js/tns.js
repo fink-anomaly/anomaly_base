@@ -43,7 +43,8 @@
     }
 
     async function checkStatus(reportId) {
-        const data = await request(`/user/tns/reports/${encodeURIComponent(reportId)}`);
+        const data = await request(`/user/tns/reports/${encodeURIComponent(reportId)}?environment=${encodeURIComponent(environment)}`);
+        if (data.environment !== environment) throw new Error('The report belongs to a different TNS environment.');
         show(data);
         return data.status;
     }

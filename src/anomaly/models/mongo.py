@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 import uuid
 from typing import Optional
+from pymongo import IndexModel
 from beanie import Document
 from pydantic import Field
 from beanie import PydanticObjectId as ObjectId
@@ -37,6 +38,7 @@ class reaction(Document):
     
     class Settings:
         name = "reactions_"
+        indexes = [IndexModel("label_key", unique=True, sparse=True), IndexModel([("user", 1), ("candid_id", 1)])]
 
 
 class update_reaction(BaseModel):

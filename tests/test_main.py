@@ -133,3 +133,24 @@ def test_old_or_undated_cards_are_hidden(client, headers, description):
     assert upload(client, headers, description=description).status_code == 200
     client.cookies.set('access_token', headers['Authorization'])
     assert not BeautifulSoup(client.get('/').text, 'html.parser').select('#tiles .tile')
+
+
+def test_duplicate_history_rows_can_be_selected_individually(client, headers):
+    from models.mongo import reaction
+    from tests.test_known_regressions import insert
+    from bs4 import BeautifulSoup
+
+    first, second = [
+        insert(client, reaction, user='reporter', ztf_id=OID, candid_id='123', tag='ANOMALY')
+        for _ in range(2)
+    ]
+    payload = {'ztf_id': OID, 'candid_id': '123', 'tag': 'NOT ANOMALY'}
+    assert client.post('/reaction/new', headers=headers, json=payload).status_code == 409
+    client.cookies.set('access_token', headers['Authorization'])
+    page = BeautifulSoup(client.get('/').text, 'html.parser')
+    row_script = page.find(id=second + '_change').find_next('script').string
+    change = row_script.split(second + '_change', 1)[1]
+    assert f"fetch('/reaction/{second}'" in change and "method: 'PUT'" in change
+    assert client.put('/reaction/' + second, headers=headers, json={'tag': payload['tag']}).status_code == 200
+    labels = {row['_id']: row['tag'] for row in client.get('/reaction/').json()}
+    assert labels == {first: 'ANOMALY', second: 'NOT ANOMALY'}

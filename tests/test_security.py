@@ -231,3 +231,85 @@ def test_username_is_not_evaluated_in_template_scripts(client):
 def test_telegram_secret_accepts_documented_alphabet_and_lengths(secret):
     from auth.webhook import validate_webhook_secret
     assert validate_webhook_secret(secret) == secret
+
+
+def test_label_identity_in_existing_database(client, owned_store):
+    from database.reaction_errors import AmbiguousReaction
+    store, model = owned_store
+
+    async def exercise():
+        if store is model:
+            from database.sqlalchemy import User
+            await User.save(User(name='owner', password='fixture'))
+        async def label(candid, tag):
+            return await store.record_label('owner', 'ZTFdemo', candid, tag, 'now')
+
+        historical = model(user='owner', ztf_id='ZTFdemo', candid_id='', tag='old', changed_at='old')
+        await store.save(historical)
+        assert await label('1', 'first') is None
+        assert await label('2', 'second') is None
+        assert await label(None, 'legacy') == 'old'
+        assert (await store.get(historical.id)).tag == 'legacy'
+        assert await label('2', 'updated') == 'second'
+        assert (await store.find_with_candid('1', 'owner')).tag == 'first'
+        for candid in (None, '2'):
+            duplicate = model(user='owner', ztf_id='ZTFdemo', candid_id=candid, tag='duplicate', changed_at='old')
+            await store.save(duplicate)
+            with pytest.raises(AmbiguousReaction):
+                await label(candid, 'ambiguous')
+            assert (await store.get(duplicate.id)).tag == 'duplicate'
+            await store.update_owned(duplicate.id, 'owner', {'tag': 'chosen'})
+            assert (await store.get(duplicate.id)).tag == 'chosen'
+        assert len(await store.get_all()) == 5
+        assert (await store.get(historical.id)).tag == 'legacy'
+    client.portal.call(exercise)
+
+
+def test_sqlite_concurrent_first_labels_use_one_row(tmp_path, monkeypatch):
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from database.sqlalchemy import Base, User, reaction
+    from sqlmodel import SQLModel, create_engine
+
+    engine = create_engine(f'sqlite:///{tmp_path / "labels.sqlite"}')
+    monkeypatch.setattr(Base, 'engine', engine)
+    try:
+        SQLModel.metadata.create_all(engine)
+        asyncio.run(User.save(User(name='shared_owner', password='fixture')))
+        barrier = Barrier(2)
+        def click(tag):
+            barrier.wait(timeout=5)
+            return asyncio.run(reaction.record_label('shared_owner', 'ZTFdemo', '123', tag, 'now'))
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            previous = list(workers.map(click, ('ANOMALY', 'NOT ANOMALY')))
+        assert previous.count(None) == 1
+        rows = asyncio.run(reaction.get_all())
+        assert len(rows) == 1 and rows[0].tag in ('ANOMALY', 'NOT ANOMALY')
+        assert rows[0].tag not in previous
+    finally:
+        engine.dispose()
+
+
+def test_mongo_upgrade_builds_index_over_preexisting_duplicates(client, monkeypatch):
+    from types import SimpleNamespace
+    from database import mongo
+    from mongomock_motor import AsyncMongoMockClient
+
+    mock = AsyncMongoMockClient()
+    monkeypatch.setattr(mongo, 'AsyncIOMotorClient', lambda url: mock)
+
+    async def upgrade():
+        collection = mock.db_name['reactions_']
+        docs = [
+            {'user': 'owner', 'ztf_id': 'ZTFdemo', 'candid_id': '1', 'tag': tag}
+            for tag in ('ANOMALY', 'NOT ANOMALY')
+        ]
+        docs.append({'user': 'owner', 'ztf_id': 'ZTFdemo', 'tag': 'ANOMALY'})
+        await collection.insert_many(docs)
+        await mongo.initialize_database(SimpleNamespace(DATABASE_URL='mongodb://unused.invalid'))
+        await mongo.initialize_database(SimpleNamespace(DATABASE_URL='mongodb://unused.invalid'))
+        assert await collection.find().to_list(None) == docs
+        index = (await collection.index_information())['label_key_1']
+        assert index['unique'] and index['sparse']
+    client.portal.call(upgrade)

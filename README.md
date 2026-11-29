@@ -75,13 +75,13 @@ usual bearer authentication. HTTP 202 returns a receipt:
 {"status": "pending", "report_id": 123, "environment": "sandbox"}
 ```
 
-This only confirms receipt. `GET /user/tns/reports/123` fetches processing
+This only confirms receipt. `GET /user/tns/reports/123?environment=sandbox` fetches processing
 feedback, returning `pending`, `submitted`, `rejected` or `review`. `submitted`
 requires TNS feedback 103 and no blocking errors, even if the outer HTTP/JSON
 code is 200. The UI polls every three seconds for up to ten attempts, then
 allows checking the same report ID manually. The last receipt is retained in
 this browser tab's session storage, separately by account and environment.
-The configuration endpoint `GET /user/tns/config` exposes only the destination.
+Use the environment from the receipt for every status request. A missing or mismatched environment returns HTTP 409 before contacting TNS. The configuration endpoint `GET /user/tns/config` exposes only the destination.
 
 Timeouts and unreadable replies can occur after TNS accepted a report. There
 is no automatic retry of submissions: check TNS before sending another copy.
@@ -234,3 +234,13 @@ Legacy buttons contain an alert ID without an account. When tapped after the
 upgrade, they leave reactions untouched and offer **Open Notifications** using
 `[SERVER] domen`. The user can sign in to the intended account and label the
 object there. A deleted card's button also leaves reactions untouched.
+
+The history Change button edits a specific row by ID. Labels from Notifications
+and Telegram use the account and candidate ID. Cards without a candidate ID
+use the account and ZTF object ID among labels with a missing candidate ID.
+If multiple historical rows match, the user can edit each row in history.
+The upgrade preserves those rows and their IDs. MongoDB creates a sparse
+unique index for new labels. SQL writers serialize label changes by locking
+the account row within the write transaction. Deploy the updated API workers
+together so all writers use these rules, and refresh the mounted JavaScript
+files as described above.

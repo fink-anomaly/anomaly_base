@@ -1,3 +1,4 @@
+import json
 from typing import Any, List, Optional
 
 from beanie import init_beanie, PydanticObjectId
@@ -5,6 +6,8 @@ from models.mongo import reaction, User, ImageDocument
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
+from database.reaction_errors import AmbiguousReaction
 
 async def initialize_database(Settings):
    client = AsyncIOMotorClient(Settings.DATABASE_URL)
@@ -80,6 +83,37 @@ class Database:
     async def find_with_user(self, name: str) -> List:
         search_result = self.model.find_many({"user": name}) if name != 'admin' else self.model.find_all()
         return search_result
+
+    async def record_label(self, user, ztf_id, candid_id, tag, changed_at):
+        """Return the previous tag, or None for a newly created reaction."""
+        collection = self.model.get_motor_collection()
+        identity = {'user': user, 'candid_id': candid_id}
+        if not candid_id:
+            identity.update(ztf_id=ztf_id, candid_id={'$in': [None, '']})
+        key = json.dumps([user, 'candid', candid_id] if candid_id else [user, 'object', ztf_id])
+        changes = {'tag': tag, 'changed_at': changed_at}
+        while True:
+            rows = await collection.find(identity, {'tag': 1}).limit(2).to_list(2)
+            if len(rows) > 1:
+                raise AmbiguousReaction()
+            if rows:
+                row = rows[0]
+                if row['tag'] == tag:
+                    return tag
+                updated = await collection.update_one({**identity, **row}, {'$set': changes})
+                if updated.matched_count:
+                    return row['tag']
+                continue  # The label was changed or deleted after our lookup.
+            try:
+                await collection.insert_one({
+                    'user': user, 'ztf_id': ztf_id, 'candid_id': candid_id, 'label_key': key, **changes,
+                })
+                return None
+            except DuplicateKeyError:
+                # Retry only collisions on this identity. An unrelated unique
+                # index in an existing installation must not cause a retry loop.
+                if not await collection.find_one({**identity, 'label_key': key}, {'_id': 1}):
+                    raise
 
     async def find_with_ztfid(self, ztf_id: str, user: str) -> Any:
         search_result = self.model.find_one({'ztf_id': ztf_id, 'user': user})

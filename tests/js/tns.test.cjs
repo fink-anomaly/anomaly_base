@@ -159,7 +159,7 @@ test('manual status checks never send another report and recover after errors', 
     assert.match(p.elements['tns-result'].textContent, /Could not check this report/);
     assert.equal(p.elements['tns-check'].disabled, false);
     assert.equal(p.posts().length, 0);
-    assert.equal(p.calls.at(-1).url, '/user/tns/reports/21');
+    assert.equal(p.calls.at(-1).url, '/user/tns/reports/21?environment=sandbox');
 });
 
 test('concurrent submit and manual-check events do not create additional requests', async () => {
@@ -193,4 +193,11 @@ test('successful manual receipt lookup confirms status without submitting', asyn
     assert.match(p.elements['tns-result'].textContent, /confirms/);
     assert.equal(p.elements['tns-check'].disabled, false);
     assert.equal(p.posts().length, 0);
+});
+
+test('an older server replying from another environment cannot confirm the receipt', async () => {
+    const p = await page({status: () => response({report_id: 21, environment: 'production', status: 'submitted'})});
+    await p.check();
+    assert.match(p.elements['tns-result'].textContent, /different TNS environment/);
+    assert.doesNotMatch(p.elements['tns-result'].textContent, /confirms/);
 });

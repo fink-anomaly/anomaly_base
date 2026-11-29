@@ -256,6 +256,7 @@
 					headers: {'Authorization': token_, 'Content-Type': 'application/json'},
 					body: JSON.stringify({ztf_id: ztfId, candid_id: candidId, tag})
 				});
+				if (response.status === 409) throw new Error((await response.json()).detail);
 				return response.ok;
 			}
 		</script>
@@ -372,7 +373,12 @@
 														const tag = label.innerText === 'NOT ANOMALY' ? 'ANOMALY' : 'NOT ANOMALY';
 														this.disabled = true;
 														try {
-															if (!await saveReaction({{ row.ztf_id | tojson }}, {{ row.candid_id | tojson }}, tag)) {
+															const response = await fetch('/reaction/{{ row.id }}', {
+																method: 'PUT',
+																headers: {'Authorization': token_, 'Content-Type': 'application/json'},
+																body: JSON.stringify({tag})
+															});
+															if (!response.ok) {
 																throw new Error();
 															}
 															label.innerText = tag;

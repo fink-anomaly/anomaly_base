@@ -1,5 +1,6 @@
 from typing import ClassVar
-from sqlalchemy import JSON, engine
+from sqlalchemy import JSON, engine, or_
+from database.reaction_errors import AmbiguousReaction
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Field, Session, SQLModel, select, insert, update, delete
 
@@ -167,5 +168,30 @@ class reaction(Base, table=True):
     user: str | None
     changed_at: str | None
     candid_id: str | None = Field(default=None, index=True)
+
+    @classmethod
+    async def record_label(cls, user, ztf_id, candid_id, tag, changed_at):
+        with Session(cls.engine) as session, session.begin():
+            # Serialize web and Telegram writers for this owner, including on SQLite
+            # where SELECT FOR UPDATE does not acquire a write lock.
+            locked = session.execute(update(User).where(User.name == user).values(name=User.name))
+            if not locked.rowcount:
+                raise ValueError("Reaction owner does not exist")
+            query = select(cls).where(cls.user == user)
+            if candid_id:
+                query = query.where(cls.candid_id == candid_id)
+            else:
+                query = query.where(cls.ztf_id == ztf_id, or_(cls.candid_id.is_(None), cls.candid_id == ''))
+            rows = session.scalars(query.limit(2)).all()
+            if len(rows) > 1:
+                raise AmbiguousReaction()
+            if rows:
+                previous = rows[0].tag
+                if previous != tag:
+                    rows[0].tag = tag
+                    rows[0].changed_at = changed_at
+                return previous
+            session.add(cls(user=user, ztf_id=ztf_id, candid_id=candid_id, tag=tag, changed_at=changed_at))
+            return None
 
 update_reaction = reaction

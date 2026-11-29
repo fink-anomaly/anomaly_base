@@ -301,7 +301,7 @@ def test_feedback_rejects_reused_sql_card_id(client, app_module, monkeypatch):
     read_reaction = AsyncMock()
     monkeypatch.setattr(app_module, 'ObjectId', int)
     monkeypatch.setattr(app_module.images, 'get', read_card)
-    monkeypatch.setattr(app_module.reactions, 'find_with_candid', read_reaction)
+    monkeypatch.setattr(app_module.reactions, 'record_label', read_reaction)
 
     answer, keyboard = client.portal.call(app_module.save_telegram_feedback, callback)
 
@@ -309,3 +309,68 @@ def test_feedback_rejects_reused_sql_card_id(client, app_module, monkeypatch):
     read_reaction.assert_not_awaited()
     assert 'Mark the object in Anomaly Base' in answer
     assert keyboard is None
+
+
+def test_two_first_clicks_compete_for_the_same_card(client, app_module, monkeypatch):
+    from models.mongo import reaction
+    from pymongo.errors import DuplicateKeyError
+    card, _ = upload_account_card(client, 'reviewer', 123)
+    collection = reaction.get_motor_collection()
+    insert = collection.insert_one
+    collisions = []
+
+    async def exercise():
+        gate = asyncio.Event()
+        attempts = 0
+        async def simultaneous_insert(document):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 2:
+                gate.set()
+            await asyncio.wait_for(gate.wait(), timeout=3)
+            try:
+                return await insert(document)
+            except DuplicateKeyError:
+                collisions.append(True)
+                raise
+        monkeypatch.setattr(collection, 'insert_one', simultaneous_insert)
+        def click(action):
+            query = app_module.CallbackQuery(id=action, data=feedback_data(action, card),
+                                             from_user={'id': 123}, message={})
+            return app_module.save_telegram_feedback(query)
+        await asyncio.gather(click('A'), click('NA'))
+        rows = await reaction.find_all().to_list()
+        assert len(rows) == 1
+        assert (rows[0].user, rows[0].candid_id) == ('reviewer', '123')
+        assert collisions == [True]
+    client.portal.call(exercise)
+
+
+def test_telegram_preserves_historical_duplicates(client, app_module):
+    from models.mongo import reaction
+    card, _ = upload_account_card(client, 'reviewer', 123)
+    async def exercise():
+        for tag in ('ANOMALY', 'NOT ANOMALY'):
+            await reaction(user='reviewer', ztf_id='ZTF17aabvfza', candid_id='123', tag=tag).insert()
+        query = app_module.CallbackQuery(id='fixture', data=feedback_data('A', card),
+                                         from_user={'id': 123}, message={})
+        message, keyboard = await app_module.save_telegram_feedback(query)
+        assert 'reaction history' in message and keyboard is None
+        assert sorted(row.tag for row in await reaction.find_all().to_list()) == ['ANOMALY', 'NOT ANOMALY']
+    client.portal.call(exercise)
+
+
+def test_signed_card_without_candidate_preserves_numbered_observation(client, app_module):
+    from models.mongo import ImageDocument, reaction
+    upload_account_card(client, 'reviewer', 123)
+    async def exercise():
+        old_card = ImageDocument(user='reviewer', ztf_id='ZTF17aabvfza', description='old card')
+        await old_card.insert()
+        numbered = reaction(user='reviewer', ztf_id=old_card.ztf_id, candid_id='123', tag='NOT ANOMALY')
+        await numbered.insert()
+        query = app_module.CallbackQuery(id='fixture', from_user={'id': 123}, message={},
+            data=feedback_data('A', {'id': old_card.id, 'telegram_feedback_key': app_module.telegram_feedback_key(old_card)}))
+        await app_module.save_telegram_feedback(query)
+        rows = await reaction.find_all().to_list()
+        assert {row.candid_id: row.tag for row in rows} == {None: 'ANOMALY', '123': 'NOT ANOMALY'}
+    client.portal.call(exercise)

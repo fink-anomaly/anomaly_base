@@ -1,6 +1,7 @@
 from typing import List
 import datetime
 from database import Database
+from database.reaction_errors import AmbiguousReaction
 from fastapi import APIRouter, HTTPException, status, Depends
 from models.base_types import reaction, ObjectId
 from pydantic import BaseModel, ConfigDict
@@ -56,19 +57,13 @@ async def retrain_model(model_name: str, user: str = Depends(authenticate)):
 
 @reactions_router.post("/new")
 async def create_reaction(new_reaction: reaction, user: str = Depends(authenticate)) -> dict:
-    if not 'changed_at' in new_reaction: 
-        new_reaction.changed_at = str(datetime.datetime.now())
-    event = await reactions.find_with_ztfid(new_reaction.ztf_id, user)
-    if event:
-        await event.set({reaction.tag: new_reaction.tag, reaction.changed_at: new_reaction.changed_at})
-        return {
-        "message": "Updated!"
-        }
-    new_reaction.user = user
-    await reactions.save(new_reaction)
-    return {
-        "message": "Reaction added successfully"
-    }
+    try:
+        previous = await reactions.record_label(user, new_reaction.ztf_id, new_reaction.candid_id or None,
+                                                new_reaction.tag, str(datetime.datetime.now()))
+    except AmbiguousReaction as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"message": "Updated!" if previous is not None else "Reaction added successfully"}
+
 
 
 @reactions_router.delete("/{num}")

@@ -23,8 +23,9 @@ from pydantic import BaseModel
 from loguru import logger
 
 from database.settings import Settings
+from database.reaction_errors import AmbiguousReaction
 
-from models.base_types import ObjectId, User, reaction
+from models.base_types import ObjectId, User
 
 from routes.users import users as users_base
 from routes.reactions import reactions
@@ -172,7 +173,7 @@ async def save_telegram_feedback(callback_query: CallbackQuery):
         return unavailable
 
     card = await images.get(card_id)
-    if not card or not card.candid_id or not compare_digest(key, telegram_feedback_key(card)):
+    if not card or not compare_digest(key, telegram_feedback_key(card)):
         return unavailable
 
     owner = await User.find_one(User.name == card.user)
@@ -181,18 +182,13 @@ async def save_telegram_feedback(callback_query: CallbackQuery):
         return 'This notification is linked to a different Telegram account.', None
 
     tag = 'ANOMALY' if action == 'A' else 'NOT ANOMALY'
-    event = await reactions.find_with_candid(card.candid_id, owner.name)
-    if event and event.tag == tag:
+    try:
+        previous = await reactions.record_label(owner.name, card.ztf_id, card.candid_id or None, tag,
+                                                str(datetime.datetime.now()))
+    except AmbiguousReaction as exc:
+        return str(exc), None
+    if previous == tag:
         return f"{owner.name}: {card.ztf_id} is already marked {tag}.", None
-
-    changed_at = str(datetime.datetime.now())
-    if event:
-        await event.set({'tag': tag, 'changed_at': changed_at})
-    else:
-        await reactions.save(reaction(
-            ztf_id=card.ztf_id, candid_id=card.candid_id, tag=tag,
-            user=owner.name, changed_at=changed_at,
-        ))
 
     inline_keyboard = {
         "inline_keyboard": [
