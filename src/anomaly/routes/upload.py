@@ -1,5 +1,7 @@
 from contextlib import contextmanager
 from functools import partial
+import hmac
+import json
 from pathlib import Path
 from struct import unpack
 from tempfile import TemporaryDirectory
@@ -8,7 +10,7 @@ from fastapi import UploadFile, Form
 from database import Database
 from fastapi import APIRouter, HTTPException, status, Depends, Response
 from models.base_types import ImageDocument, ObjectId
-from auth.authenticate import authenticate
+from auth.authenticate import authenticate, settings
 from loguru import logger
 
 image_router = APIRouter(
@@ -16,6 +18,12 @@ image_router = APIRouter(
 )
 
 images = Database(ImageDocument)
+
+
+def telegram_feedback_key(card):
+    # SQLite can reuse a numeric row ID after a card is deleted.
+    identity = json.dumps(['telegram-feedback-v2', str(card.id), card.user, card.ztf_id, card.candid_id])
+    return hmac.digest(settings.SECRET_KEY.encode(), identity.encode(), 'sha256').hex()[:24]
 
 
 def image_paths(image_id):
@@ -95,7 +103,8 @@ async def upload_images(ztf_id: str, candid_id: str, image1: UploadFile, image2:
 
     return {
         "message": "Images uploaded successfully",
-        "id": str(image_doc.id)
+        "id": str(image_doc.id),
+        "telegram_feedback_key": telegram_feedback_key(image_doc),
     }
 
 

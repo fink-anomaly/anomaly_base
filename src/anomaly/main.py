@@ -1,5 +1,6 @@
 import os
 import asyncio
+from hmac import compare_digest
 import sys
 import requests
 import telebot
@@ -9,6 +10,7 @@ import re
 
 from contextlib import asynccontextmanager, suppress
 
+from bson.errors import InvalidId
 from fastapi import Depends, FastAPI, HTTPException, Response, status, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
@@ -22,16 +24,14 @@ from loguru import logger
 
 from database.settings import Settings
 
-from models.base_types import reaction
-from models.base_types import User
+from models.base_types import ObjectId, User, reaction
 
 from routes.users import users as users_base
 from routes.reactions import reactions
 from routes.reactions import reactions_router
-from routes.upload import image_router, notification_image_paths
+from routes.upload import image_router, notification_image_paths, telegram_feedback_key
 from routes.upload import images
 from routes.users import config
-from routes.users import get_postfix_by_tgid
 from routes.users import user_router
 
 from auth.hash_password import HashPassword
@@ -144,63 +144,66 @@ async def telegram_webhook(request: Request):
     return {"status": "ok"}
 
 
-async def handle_callback_query(callback_query: CallbackQuery):
-    callback_data = callback_query.data
-    is_anomaly = False if 'NA' in callback_data else True
+async def save_telegram_feedback(callback_query: CallbackQuery):
+    unavailable = ('This button is no longer available. Mark the object in Anomaly Base.', None)
+    match = re.fullmatch(r'v2:(A|NA):([0-9a-f]{24}|[1-9][0-9]{0,18}):([0-9a-f]{24})', callback_query.data)
+    if not match:
+        return unavailable
 
+    action, identifier, key = match.groups()
     try:
-        _, candid_id, ztf_id = callback_data.split('_')
-    except ValueError:
-        logger.error(f"Invalid callback_data format received: {callback_data}. Expected 'TYPE_CANDID_ZTFID'.")
-        return
+        card_id = ObjectId(identifier)
+    except (InvalidId, ValueError):
+        return unavailable
+    if isinstance(card_id, int) and not 0 < card_id < 2**63:
+        return unavailable
 
-    username = await get_postfix_by_tgid(
-        callback_query.from_user['id']
-    )
+    card = await images.get(card_id)
+    if not card or not card.candid_id or not compare_digest(key, telegram_feedback_key(card)):
+        return unavailable
 
-    data = {
-        'ztf_id': ztf_id,
-        'candid_id': candid_id,
-        'tag': 'ANOMALY' if is_anomaly else 'NOT ANOMALY',
-        'user': username,
-        'changed_at': str(datetime.datetime.now())
-    }
+    owner = await User.find_one(User.name == card.user)
+    sender = callback_query.from_user.get('id')
+    if not owner or type(sender) is not int or owner.tg_id != str(sender):
+        return 'This notification is linked to a different Telegram account.', None
 
-    new_reaction = reaction.parse_obj(data)
+    tag = 'ANOMALY' if action == 'A' else 'NOT ANOMALY'
+    event = await reactions.find_with_candid(card.candid_id, owner.name)
+    if event and event.tag == tag:
+        return f"{owner.name}: {card.ztf_id} is already marked {tag}.", None
 
-    event = await reactions.find_with_candid(new_reaction.candid_id, username)
-
-    answer_text = (
-        f"Tag '{new_reaction.tag}' has been set for object {ztf_id} (candid: {candid_id})."
-    )
-
-    is_changed = not event or event.tag != new_reaction.tag
-    if not event:
-        await reactions.save(new_reaction)
-    elif is_changed:
-        await event.set({'tag': new_reaction.tag, 'changed_at': new_reaction.changed_at})
+    changed_at = str(datetime.datetime.now())
+    if event:
+        await event.set({'tag': tag, 'changed_at': changed_at})
     else:
-        answer_text = f"Status '{event.tag}' is already set for {ztf_id}. No changes are required."
-
-    api_url = f"https://api.telegram.org/bot{config['NOTIF']['master_pass']}"
+        await reactions.save(reaction(
+            ztf_id=card.ztf_id, candid_id=card.candid_id, tag=tag,
+            user=owner.name, changed_at=changed_at,
+        ))
 
     inline_keyboard = {
         "inline_keyboard": [
             [
-                {"text": "Anomaly" if not is_anomaly else 'SET', "callback_data": f"A_{candid_id}_{ztf_id}"},
-                {"text": "Not anomaly" if is_anomaly else 'SET', "callback_data": f"NA_{candid_id}_{ztf_id}"}
+                {"text": 'SET' if action == 'A' else 'Anomaly', "callback_data": f"v2:A:{card.id}:{key}"},
+                {"text": 'SET' if action == 'NA' else 'Not anomaly', "callback_data": f"v2:NA:{card.id}:{key}"},
             ]
         ]
     }
+    return f'{owner.name}: {card.ztf_id} marked {tag}.', inline_keyboard
+
+
+async def handle_callback_query(callback_query: CallbackQuery):
+    answer_text, inline_keyboard = await save_telegram_feedback(callback_query)
+    api_url = f"https://api.telegram.org/bot{config['NOTIF']['master_pass']}"
 
     async with telegram_session(app.state.telegram_proxy) as session:
         answer = await bot_api_call(session, api_url, 'answerCallbackQuery', data={
-            'callback_query_id': callback_query.id, 'text': answer_text,
+            'callback_query_id': callback_query.id, 'text': answer_text[:200],
         })
         if answer is None:
             logger.warning('Telegram callback could not be acknowledged.')
 
-        if is_changed:
+        if inline_keyboard is not None:
             edit = await bot_api_call(session, api_url, 'editMessageReplyMarkup', json={
                 'chat_id': callback_query.message['chat']['id'],
                 'message_id': callback_query.message['message_id'],

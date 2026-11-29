@@ -12,9 +12,36 @@ from aiohttp_socks import ProxyConnectionError
 import pytest
 
 import telegram_status
+from tests.test_main import upload
 
 
 WEBHOOK_URL = 'https://example.invalid/telegram-webhook'
+
+
+def upload_account_card(client, username, telegram_id):
+    credentials = {'name': username, 'password': 'fixture-password', 'tg_id': str(telegram_id)}
+    assert client.post('/user/signup', json=credentials).status_code == 200
+    signin = client.post('/user/signin', data={'username': username, 'password': credentials['password']})
+    assert signin.status_code == 200
+    headers = {'Authorization': 'Bearer ' + signin.json()['access_token']}
+    response = upload(client, headers)
+    assert response.status_code == 200
+    return response.json(), headers
+
+
+def feedback_data(action, card):
+    data = f"v2:{action}:{card['id']}:{card['telegram_feedback_key']}"
+    assert len(data.encode()) <= 64
+    return data
+
+
+def select_telegram_card(client, app_module, data, telegram_id=123, message_id=1):
+    return client.post('/telegram-webhook', headers={
+        'X-Telegram-Bot-Api-Secret-Token': app_module.settings.TELEGRAM_WEBHOOK_SECRET,
+    }, json={'callback_query': {
+        'id': f'fixture-{message_id}', 'from': {'id': telegram_id},
+        'message': {'chat': {'id': telegram_id}, 'message_id': message_id}, 'data': data,
+    }})
 
 
 @pytest.fixture
@@ -181,7 +208,6 @@ def test_invalid_proxy_warns_and_does_not_use_direct_telegram(app_client, app_mo
 def test_callback_uses_proxy_and_keeps_saved_reaction_on_acknowledgement_failure(app_client, app_module, monkeypatch):
     proxy = 'socks5://proxy.invalid:1080'
     monkeypatch.setitem(app_module.config['SERVER'], 'bot_proxy', proxy)
-    monkeypatch.setattr(app_module, 'get_postfix_by_tgid', AsyncMock(return_value='reporter'))
     calls = []
 
     @asynccontextmanager
@@ -201,14 +227,10 @@ def test_callback_uses_proxy_and_keeps_saved_reaction_on_acknowledgement_failure
 
     monkeypatch.setattr(app_module, 'telegram_session', fake_session)
     with app_client as client:
-        headers = {
-            'X-Telegram-Bot-Api-Secret-Token': app_module.settings.TELEGRAM_WEBHOOK_SECRET,
-        }
-        callback = {'id': 'test', 'from': {'id': 123}, 'message': {'chat': {'id': 456}, 'message_id': 1}}
+        card, _headers = upload_account_card(client, 'reporter', 123)
         reaction_ids = set()
         for prefix in ('A', 'A', 'NA'):
-            callback['data'] = f'{prefix}_123_ZTF17aabvfza'
-            response = client.post('/telegram-webhook', headers=headers, json={'callback_query': callback})
+            response = select_telegram_card(client, app_module, feedback_data(prefix, card))
             assert response.status_code == 200
             saved = client.portal.call(app_module.reactions.find_with_candid, '123', 'reporter')
             assert saved.tag == ('ANOMALY' if prefix == 'A' else 'NOT ANOMALY')
@@ -219,4 +241,65 @@ def test_callback_uses_proxy_and_keeps_saved_reaction_on_acknowledgement_failure
         'answerCallbackQuery', 'editMessageReplyMarkup', 'answerCallbackQuery',
         'answerCallbackQuery', 'editMessageReplyMarkup',
     ]
-    assert calls[1][1]['json']['chat_id'] == 456
+    assert calls[1][1]['json']['chat_id'] == 123
+
+
+def test_shared_telegram_chat_keeps_reactions_with_the_owner_of_each_card(client, app_module, monkeypatch):
+    bot_call = AsyncMock(return_value={'ok': True})
+
+    @asynccontextmanager
+    async def session(_proxy):
+        yield object()
+
+    monkeypatch.setattr(app_module, 'telegram_session', session)
+    monkeypatch.setattr(app_module, 'bot_api_call', bot_call)
+
+    first, first_headers = upload_account_card(client, 'model_one', 123)
+    second, _second_headers = upload_account_card(client, 'model_two', 123)
+    assert first['id'] != second['id']
+    assert select_telegram_card(client, app_module, feedback_data('A', first), message_id=1).status_code == 200
+    assert select_telegram_card(client, app_module, feedback_data('NA', second), message_id=2).status_code == 200
+
+    read_reaction = app_module.reactions.find_with_candid
+    assert client.portal.call(read_reaction, '123', 'model_one').tag == 'ANOMALY'
+    assert client.portal.call(read_reaction, '123', 'model_two').tag == 'NOT ANOMALY'
+
+    calls = bot_call.await_args_list
+    assert 'model_one' in calls[0].kwargs['data']['text']
+    assert 'model_two' in calls[2].kwargs['data']['text']
+    for index, card in ((1, first), (3, second)):
+        keyboard = calls[index].kwargs['json']['reply_markup']['inline_keyboard'][0]
+        assert [item['callback_data'] for item in keyboard] == [feedback_data('A', card), feedback_data('NA', card)]
+
+    assert select_telegram_card(client, app_module, feedback_data('A', second), telegram_id=456).status_code == 200
+    assert client.portal.call(read_reaction, '123', 'model_two').tag == 'NOT ANOMALY'
+    assert select_telegram_card(client, app_module, 'NA_123_ZTF17aabvfza').status_code == 200
+    assert client.portal.call(read_reaction, '123', 'model_one').tag == 'ANOMALY'
+
+    assert client.delete('/images/' + first['id'], headers=first_headers).status_code == 200
+    assert select_telegram_card(client, app_module, feedback_data('NA', first)).status_code == 200
+    assert client.portal.call(read_reaction, '123', 'model_one').tag == 'ANOMALY'
+    assert 'Mark the object in Anomaly Base' in bot_call.await_args.kwargs['data']['text']
+
+    assert select_telegram_card(client, app_module, feedback_data('A', second)).status_code == 200
+    assert client.portal.call(read_reaction, '123', 'model_two').tag == 'ANOMALY'
+
+
+def test_feedback_rejects_reused_sql_card_id(client, app_module, monkeypatch):
+    original = SimpleNamespace(id=42, user='model_one', ztf_id='ZTF17aabvfza', candid_id='123')
+    replacement = SimpleNamespace(id=42, user='model_two', ztf_id=original.ztf_id, candid_id=original.candid_id)
+    callback = app_module.CallbackQuery(id='fixture', from_user={'id': 123}, message={}, data=feedback_data('A', {
+        'id': original.id, 'telegram_feedback_key': app_module.telegram_feedback_key(original),
+    }))
+    read_card = AsyncMock(return_value=replacement)
+    read_reaction = AsyncMock()
+    monkeypatch.setattr(app_module, 'ObjectId', int)
+    monkeypatch.setattr(app_module.images, 'get', read_card)
+    monkeypatch.setattr(app_module.reactions, 'find_with_candid', read_reaction)
+
+    answer, keyboard = client.portal.call(app_module.save_telegram_feedback, callback)
+
+    read_card.assert_awaited_once_with(42)
+    read_reaction.assert_not_awaited()
+    assert 'Mark the object in Anomaly Base' in answer
+    assert keyboard is None

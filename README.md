@@ -216,3 +216,10 @@ endpoint returns 503. A reverse proxy must forward this header. Existing webhook
 registrations must therefore be updated when deploying this change; setting the
 environment variable alone does not change Telegram's registration. See the
 [official setWebhook contract](https://core.telegram.org/bots/api#setwebhook).
+
+Deploy Anomaly Base before updating the Fink anomaly notification sender.
+Fink shows the Anomaly Base account in each Telegram album and feedback message.
+Each feedback button applies to the uploaded card's account. Several accounts
+can share one Telegram chat and keep separate reactions to the same candidate.
+Buttons from older messages and deleted cards direct the user to label the
+object in Anomaly Base.
