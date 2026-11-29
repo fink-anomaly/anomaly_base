@@ -104,14 +104,21 @@ required.
 
 In **Settings → Notification selection**, leave the count blank to use Fink's
 default, choose 0 to pause new notifications, or enter a limit from 1 to 500.
-The filter can inherit Fink's expression or select ZTF object ID years and a
-minimum absolute galactic latitude. An enabled filter with both fields blank
-removes the Fink custom filter for that account. The changes take effect on the
-next run using a version of `fink-filters` that reads these preferences.
+The filter can inherit Fink's expression, select ZTF object ID years and a
+minimum absolute galactic latitude, or use a Spark SQL condition such as
+`objectId LIKE 'ZTF26%' AND rb >= 0.9`. An enabled preset with both fields blank
+removes the Fink custom filter for that account.
+
+The next nightly run checks each saved Spark condition against the alert
+schema. It accepts row-level conditions using alert columns, logical and
+arithmetic operators, and supported built-in functions. Subqueries and custom
+functions are outside that scope. Settings shows whether the saved expression
+is waiting for Spark, passed validation, or failed with a reason. Fink applies
+the code filter if the expression fails syntax, analysis, or execution checks.
 
 The existing bearer token authorizes `GET` and `PUT /user/notification-settings`
 for the signed-in account. The JSON fields are `notification_count` and `filter`
-(`ztf_years` and `min_abs_galactic_latitude`). A `null` count or filter inherits
+(`ztf_years` and `min_abs_galactic_latitude`, or `expression`). A `null` count or filter inherits
 that field's Fink default. The nightly job falls back to the code values when
 the settings endpoint is unavailable.
 

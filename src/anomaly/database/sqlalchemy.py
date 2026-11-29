@@ -1,5 +1,5 @@
 from typing import ClassVar
-from sqlalchemy import Column, JSON, engine
+from sqlalchemy import JSON, engine
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Field, Session, SQLModel, select, insert, update, delete
 
@@ -110,11 +110,9 @@ class User(Base, table=True):
     tg_id: str | None = None
 
 
-class NotificationSettingsRecord(Base, table=True):
-    __tablename__ = 'notification_settings'
-
+class AccountNotificationData(Base, table=False):
     username: str = Field(primary_key=True)
-    preferences: dict = Field(sa_column=Column(JSON, nullable=False))
+    preferences: dict = Field(sa_type=JSON, nullable=False)
 
     @classmethod
     def load(cls, username):
@@ -136,6 +134,14 @@ class NotificationSettingsRecord(Base, table=True):
                 if not session.execute(update_existing).rowcount:
                     raise
                 session.commit()
+
+
+class NotificationSettingsRecord(AccountNotificationData, table=True):
+    __tablename__ = 'notification_settings'
+
+
+class FilterValidationRecord(AccountNotificationData, table=True):
+    __tablename__ = 'notification_filter_validation'
 
 
 class ImageDocument(Base, table=True):

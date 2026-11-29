@@ -12,11 +12,13 @@ from auth.authenticate import oauth2_scheme_cookie
 settings = Settings()
 
 
-def create_access_token(user: str):
+def create_access_token(user: str, *, notification_validator: bool = False):
     payload = {
         "user": user,
         "expires": time.time() + 3600*24*30
     }
+    if notification_validator:
+        payload['notification_validator'] = True
 
     token = jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")
     return token

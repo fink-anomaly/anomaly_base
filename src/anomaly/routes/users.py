@@ -6,20 +6,21 @@ from TNS.submit import tns_transfer
 from TNS.client import TNSSettings, TNSConfigurationError, TNSUpstreamError, report_reply
 from database import Database
 from auth.hash_password import HashPassword
-from auth.authenticate import authenticate
+from auth.authenticate import authenticate, oauth2_scheme, verify_access_token
 import configparser
+from hashlib import sha256
 import os
 import aiohttp
 
 from models.base_types import User, TokenResponse
-from notification_settings import NotificationSettings
+from notification_settings import FilterValidation, NotificationSettings
 from database.settings import Settings
 
 MODEL_SERVICE_IP = os.getenv('MODEL_SERVICE_IP')
 USE_MONGO = Settings().is_mongo()
 
 if not USE_MONGO:
-    from database.sqlalchemy import NotificationSettingsRecord
+    from database.sqlalchemy import FilterValidationRecord, NotificationSettingsRecord
 
 user_router = APIRouter(
     tags=["User"],
@@ -72,6 +73,41 @@ async def store_notification_settings(preferences: NotificationSettings, usernam
     else:
         await run_in_threadpool(NotificationSettingsRecord.store, username, data)
     return preferences
+
+
+@user_router.get('/notification-settings/validation')
+async def load_filter_validation(username: str = Depends(authenticate)):
+    if USE_MONGO:
+        account = await User.get_motor_collection().find_one(
+            {'name': username}, {'notification_settings': 1, 'notification_filter_validation': 1},
+        ) or {}
+        preferences = account.get('notification_settings', {})
+        validation = account.get('notification_filter_validation', {})
+    else:
+        preferences = await run_in_threadpool(NotificationSettingsRecord.load, username)
+        validation = await run_in_threadpool(FilterValidationRecord.load, username)
+
+    expression = (preferences.get('filter') or {}).get('expression')
+    if not expression:
+        return {'result': None}
+    if validation.get('expression_hash') == sha256(expression.encode()).hexdigest():
+        return validation
+    return {'result': 'pending'}
+
+
+@user_router.put('/notification-settings/validation', status_code=status.HTTP_204_NO_CONTENT)
+async def store_filter_validation(validation: FilterValidation, token: str = Depends(oauth2_scheme)):
+    claims = verify_access_token(token)
+    if claims.get('notification_validator') is not True:
+        raise HTTPException(status_code=403, detail='Only the Fink job can report Spark validation.')
+
+    username = claims['user']
+    data = validation.model_dump()
+    if USE_MONGO:
+        await User.get_motor_collection().update_one({'name': username}, {'$set': {'notification_filter_validation': data}})
+    else:
+        await run_in_threadpool(FilterValidationRecord.store, username, data)
+
 
 def tns_call(function, *args, **kwargs):
     try:
@@ -166,8 +202,9 @@ async def sign_user_in(user: OAuth2PasswordRequestForm = Depends()) -> dict:
             detail="User with name does not exist."
         )
 
-    if user.password == config['NOTIF']['master_pass'] or hash_password.verify_hash(user.password, user_exist.password):
-        access_token = create_access_token(user_exist.name)
+    is_fink_job = user.password == config['NOTIF']['master_pass']
+    if is_fink_job or hash_password.verify_hash(user.password, user_exist.password):
+        access_token = create_access_token(user_exist.name, notification_validator=is_fink_job)
         return {
             "access_token": access_token,
             "token_type": "Bearer"

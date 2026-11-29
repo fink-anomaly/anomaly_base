@@ -96,11 +96,12 @@
 				height: 1em;
 				margin-right: 0.4em;
 			}
-			#notification-settings-form :is(input[type="number"], input[type="text"]) {
+			#notification-settings-form :is(input[type="number"], input[type="text"], select, textarea) {
 				width: 100%;
 				margin-bottom: 0.75rem;
 			}
 			#notification-settings-form label { display: block; }
+			#notification-expression { min-height: 7rem; font-family: monospace; }
 			#notification-settings-status { margin: 0.5rem 0 0; }
 
 			#main > .panel[hidden] { display: none; }
@@ -533,11 +534,25 @@
 												<p>Leave blank to use Fink's count. Set 0 to stop new notifications.</p>
 												<label><input type="checkbox" name="custom_filter">Use my filter instead of Fink's</label>
 												<fieldset data-filter-fields hidden disabled>
+													<label for="notification-filter-mode">Filter format</label>
+													<select id="notification-filter-mode" name="filter_mode">
+														<option value="spark">Spark SQL expression</option>
+														<option value="fields">Years and galactic latitude</option>
+													</select>
+													<fieldset data-spark-fields>
+														<label for="notification-expression">Spark SQL condition</label>
+														<textarea id="notification-expression" name="expression" maxlength="2048" required spellcheck="false" aria-describedby="notification-expression-help" placeholder="objectId LIKE 'ZTF26%' AND rb >= 0.9"></textarea>
+														<p id="notification-expression-help">Use alert columns such as <code>objectId</code>, <code>rb</code>, <code>ra</code>, <code>dec</code>, and <code>timestamp</code>. Fink checks the condition on its next run. It uses the code default if the condition fails.</p>
+														<p id="notification-filter-validation" role="status"></p>
+														<button type="button" data-validation-refresh hidden>Check validation status</button>
+													</fieldset>
+													<fieldset data-preset-fields hidden disabled>
 													<label for="notification-years">ZTF object ID years, separated by commas</label>
 													<input id="notification-years" name="ztf_years" type="text" maxlength="600" placeholder="2026, 2027">
 													<label for="notification-latitude">Absolute galactic latitude above (degrees)</label>
 													<input id="notification-latitude" name="min_abs_galactic_latitude" type="number" min="0" max="90" step="any" placeholder="30">
 													<p>Leave either field blank for no restriction on that field.</p>
+													</fieldset>
 												</fieldset>
 												<button type="submit">Save notification settings</button>
 											</fieldset>
