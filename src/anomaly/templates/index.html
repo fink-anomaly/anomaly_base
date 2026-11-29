@@ -542,7 +542,7 @@
 													<fieldset data-spark-fields>
 														<label for="notification-expression">Spark SQL condition</label>
 														<textarea id="notification-expression" name="expression" maxlength="2048" required spellcheck="false" aria-describedby="notification-expression-help" placeholder="objectId LIKE 'ZTF26%' AND rb >= 0.9"></textarea>
-														<p id="notification-expression-help">Use alert columns such as <code>objectId</code>, <code>rb</code>, <code>ra</code>, <code>dec</code>, and <code>timestamp</code>. Fink checks the condition on its next run. It uses the code default if the condition fails.</p>
+														<p id="notification-expression-help">Use alert columns such as <code>objectId</code>, <code>rb</code>, <code>ra</code>, <code>dec</code>, and <code>timestamp</code>. Anomaly Base checks the condition in Spark when you save it.</p>
 														<p id="notification-filter-validation" role="status"></p>
 														<button type="button" data-validation-refresh hidden>Check validation status</button>
 													</fieldset>

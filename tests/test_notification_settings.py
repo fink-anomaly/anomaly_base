@@ -1,4 +1,5 @@
 from hashlib import sha256
+from unittest.mock import Mock
 
 import pytest
 
@@ -46,28 +47,64 @@ def test_notification_settings_require_authentication(client):
     assert client.put(SETTINGS, json=DEFAULTS).status_code == 401
 
 
-def test_spark_validation_applies_only_to_the_saved_expression(client, headers, app_module):
+def test_server_validation_is_required_before_fink_reads_an_expression(client, headers, app_module, monkeypatch):
+    from routes import users
+    from models.mongo import User
+
     url = SETTINGS + '/validation'
     expression = "objectId LIKE 'ZTF26%' AND rb >= 0.9"
     preferences = {'notification_count': 15, 'filter': {'expression': expression}}
-    assert client.put(SETTINGS, headers=headers, json=preferences).json() == preferences
-    assert client.get(url, headers=headers).json() == {'result': 'pending'}
-    outcome = {'expression_hash': sha256(expression.encode()).hexdigest(), 'result': 'valid'}
-    assert client.put(url, headers=headers, json=outcome).status_code == 403
-
     signin = client.post('/user/signin', data={
         'username': 'reporter', 'password': app_module.config['NOTIF']['master_pass'],
     })
     assert signin.status_code == 200
     fink_headers = {'Authorization': 'Bearer ' + signin.json()['access_token']}
+
+    async def seed_legacy_expression():
+        await User.get_motor_collection().update_one(
+            {'name': 'reporter'}, {'$set': {'notification_settings': preferences}},
+        )
+
+    client.portal.call(seed_legacy_expression)
+    assert client.get(SETTINGS, headers=headers).json() == preferences
+    assert client.get(SETTINGS, headers=fink_headers).json() == {'notification_count': 15, 'filter': None}
+    assert client.get(url, headers=headers).json() == {'result': 'needs_validation'}
+    outcome = {'expression_hash': sha256(expression.encode()).hexdigest(), 'result': 'valid'}
+    assert client.put(url, headers=headers, json=outcome).status_code == 403
     assert client.put(url, headers=fink_headers, json=outcome).status_code == 204
+    assert client.get(SETTINGS, headers=fink_headers).json()['filter'] is None
+
+    check = Mock(return_value='valid')
+    monkeypatch.setattr(users, 'check_spark_filter', check)
+    assert client.put(SETTINGS, headers=headers, json=preferences).json() == preferences
+    check.assert_called_once_with(expression, 'reporter')
+    assert client.get(SETTINGS, headers=fink_headers).json() == preferences
     assert client.get(url, headers=headers).json() == outcome
 
-    updated = {'notification_count': 15, 'filter': {'expression': 'rb >= 0.98'}}
-    assert client.put(SETTINGS, headers=headers, json=updated).json() == updated
-    assert client.get(url, headers=headers).json() == {'result': 'pending'}
+    assert client.put(SETTINGS, headers=headers, json=preferences).status_code == 200
+    check.assert_called_once()
     assert client.put(SETTINGS, headers=headers, json=DEFAULTS).status_code == 200
     assert client.get(url, headers=headers).json() == {'result': None}
+
+
+def test_failed_spark_validation_keeps_previous_preferences(client, headers, monkeypatch):
+    from routes import users
+    from notification_settings import SparkValidationUnavailable
+
+    previous = {'notification_count': 17, 'filter': {'ztf_years': [2027], 'min_abs_galactic_latitude': None}}
+    assert client.put(SETTINGS, headers=headers, json=previous).status_code == 200
+    submitted = {'notification_count': 30, 'filter': {'expression': 'ra + 1'}}
+    monkeypatch.setattr(users, 'check_spark_filter', Mock(return_value='analysis'))
+    response = client.put(SETTINGS, headers=headers, json=submitted)
+    assert response.status_code == 422
+    assert 'boolean' in response.json()['detail']
+    assert client.get(SETTINGS, headers=headers).json() == previous
+
+    monkeypatch.setattr(users, 'check_spark_filter', Mock(side_effect=SparkValidationUnavailable('Spark unavailable.')))
+    response = client.put(SETTINGS, headers=headers, json=submitted)
+    assert response.status_code == 503
+    assert response.json()['detail'] == 'Spark unavailable.'
+    assert client.get(SETTINGS, headers=headers).json() == previous
 
 
 def test_sqlite_settings_add_table_and_update_existing_record(tmp_path, monkeypatch):

@@ -18,11 +18,11 @@
 	const refresh = form.querySelector('[data-validation-refresh]');
 	const endpoint = '/user/notification-settings';
 	const outcomes = {
-		pending: 'Waiting for the next Fink run to validate the saved expression.',
-		valid: 'Fink validated the saved expression in Spark.',
+		needs_validation: 'Save this expression again so Anomaly Base can check it before sending it to Fink.',
+		valid: 'Anomaly Base validated the saved expression in Spark.',
 		syntax: 'Spark could not parse the saved expression. Fink uses the default filter.',
 		unsupported: 'The saved expression uses a construct or function that Fink does not allow. Fink uses the default filter.',
-		analysis: 'Spark could not resolve the saved expression. Check the column names, types and that the result is true or false.',
+		analysis: 'Fink could not resolve the saved expression on its alert schema. It uses the default filter.',
 		execution: 'The saved expression failed on the night’s data. Fink uses the default filter.',
 	};
 	let savedExpression = '';
@@ -120,16 +120,22 @@
 		};
 
 		fields.disabled = true;
-		status.textContent = 'Saving…';
+		status.textContent = spark ? 'Checking the expression in Spark…' : 'Saving…';
 		try {
 			const response = await fetch(endpoint, {
 				method: 'PUT',
 				headers: {'Authorization': token_, 'Content-Type': 'application/json'},
 				body: JSON.stringify(preferences),
 			});
-			if (!response.ok) throw new Error();
+			if (!response.ok) {
+				const detail = (await response.json().catch(() => ({}))).detail;
+				status.textContent = typeof detail === 'string'
+					? detail + ' Your previous settings are still active.'
+					: 'Could not save notification settings. Try again.';
+				return;
+			}
 			savedExpression = (await response.json()).filter?.expression ?? '';
-			status.textContent = 'Saved. Fink will read these settings on its next run.';
+			status.textContent = spark ? 'Checked in Spark and saved.' : 'Notification settings saved.';
 			showValidation();
 		} catch {
 			status.textContent = 'Could not save notification settings. Try again.';

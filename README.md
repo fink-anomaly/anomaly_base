@@ -109,12 +109,18 @@ minimum absolute galactic latitude, or use a Spark SQL condition such as
 `objectId LIKE 'ZTF26%' AND rb >= 0.9`. An enabled preset with both fields blank
 removes the Fink custom filter for that account.
 
-The next nightly run checks each saved Spark condition against the alert
-schema. It accepts row-level conditions using alert columns, logical and
-arithmetic operators, and supported built-in functions. Subqueries and custom
-functions are outside that scope. Settings shows whether the saved expression
-is waiting for Spark, passed validation, or failed with a reason. Fink applies
-the code filter if the expression fails syntax, analysis, or execution checks.
+Anomaly Base validates each new Spark condition against the nightly ZTF alert
+schema before saving it. It accepts row-level conditions using alert columns,
+logical and arithmetic operators, and supported built-in functions. Spark
+syntax or analysis errors leave the active settings intact. The API container
+includes Java 17 and PySpark 3.5.8. Spark starts only when a new condition is
+submitted. A local installation also needs a supported JVM on its PATH or
+in `JAVA_HOME`.
+
+Fink receives expressions that passed server validation. Open Settings and
+save a condition again if it was saved before the server validator was
+deployed. The code filter still provides a fallback for execution errors on
+the night's observations.
 
 The existing bearer token authorizes `GET` and `PUT /user/notification-settings`
 for the signed-in account. The JSON fields are `notification_count` and `filter`

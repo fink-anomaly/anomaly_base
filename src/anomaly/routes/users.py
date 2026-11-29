@@ -13,7 +13,10 @@ import os
 import aiohttp
 
 from models.base_types import User, TokenResponse
-from notification_settings import FilterValidation, NotificationSettings
+from notification_settings import (
+    SPARK_FILTER_ERRORS, SPARK_FILTER_POLICY, FilterValidation, NotificationSettings,
+    SparkNotificationFilter, SparkValidationUnavailable, check_spark_filter,
+)
 from database.settings import Settings
 
 MODEL_SERVICE_IP = os.getenv('MODEL_SERVICE_IP')
@@ -52,8 +55,7 @@ async def sign_user_up(user: User) -> dict:
     }
 
 
-@user_router.get('/notification-settings', response_model=NotificationSettings)
-async def load_notification_settings(username: str = Depends(authenticate)):
+async def read_notification_preferences(username: str) -> dict:
     if USE_MONGO:
         account = await User.get_motor_collection().find_one({'name': username}, {'notification_settings': 1})
         if account is None:
@@ -63,9 +65,42 @@ async def load_notification_settings(username: str = Depends(authenticate)):
     return await run_in_threadpool(NotificationSettingsRecord.load, username)
 
 
+def expression_hash(expression: str) -> str:
+    return sha256(expression.encode()).hexdigest()
+
+
+def has_server_validation(preferences: dict, expression: str) -> bool:
+    return preferences.get('_spark_validation') == {
+        'policy': SPARK_FILTER_POLICY, 'expression_hash': expression_hash(expression),
+    }
+
+
+@user_router.get('/notification-settings', response_model=NotificationSettings)
+async def load_notification_settings(token: str = Depends(oauth2_scheme)):
+    claims = verify_access_token(token)
+    preferences = await read_notification_preferences(claims['user'])
+    selection = preferences.get('filter')
+    expression = (selection or {}).get('expression')
+    if claims.get('notification_validator') is True and expression and not has_server_validation(preferences, expression):
+        selection = None
+    return {'notification_count': preferences.get('notification_count'), 'filter': selection}
+
+
 @user_router.put('/notification-settings', response_model=NotificationSettings)
 async def store_notification_settings(preferences: NotificationSettings, username: str = Depends(authenticate)):
     data = preferences.model_dump()
+    if isinstance(preferences.filter, SparkNotificationFilter):
+        expression = preferences.filter.expression
+        stored = await read_notification_preferences(username)
+        if not has_server_validation(stored, expression):
+            try:
+                result = await run_in_threadpool(check_spark_filter, expression, username)
+            except SparkValidationUnavailable as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+            if result != 'valid':
+                raise HTTPException(status_code=422, detail=SPARK_FILTER_ERRORS[result])
+        data['_spark_validation'] = {'policy': SPARK_FILTER_POLICY, 'expression_hash': expression_hash(expression)}
+
     if USE_MONGO:
         result = await User.get_motor_collection().update_one({'name': username}, {'$set': {'notification_settings': data}})
         if not result.matched_count:
@@ -90,9 +125,11 @@ async def load_filter_validation(username: str = Depends(authenticate)):
     expression = (preferences.get('filter') or {}).get('expression')
     if not expression:
         return {'result': None}
-    if validation.get('expression_hash') == sha256(expression.encode()).hexdigest():
+    if not has_server_validation(preferences, expression):
+        return {'result': 'needs_validation'}
+    if validation.get('expression_hash') == expression_hash(expression):
         return validation
-    return {'result': 'pending'}
+    return {'result': 'valid'}
 
 
 @user_router.put('/notification-settings/validation', status_code=status.HTTP_204_NO_CONTENT)
