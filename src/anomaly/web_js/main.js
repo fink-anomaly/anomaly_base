@@ -15,6 +15,11 @@
 		const selected = panels.find((panel) => panel.id === requestedId)
 			|| document.getElementById(main.dataset.defaultPanel) || panels[0];
 		panels.forEach((panel) => { panel.hidden = panel !== selected; });
+		const guide = selected.querySelector('iframe[data-src]');
+		if (guide) {
+			guide.src = guide.dataset.src;
+			guide.removeAttribute('data-src');
+		}
 		navLinks.forEach((link) => {
 			const active = link.hash === '#' + selected.id;
 			link.classList.toggle('active', active);

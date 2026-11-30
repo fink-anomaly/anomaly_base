@@ -1,225 +1,12 @@
 <!DOCTYPE HTML>
-<html>
+<html lang="en">
 	<head>
-		<title>Anomaly base</title>
+		<title>Anomaly Base · Fink</title>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/main.css') }}"/>
 		<noscript><link rel="stylesheet" href="{{ url_for('static', path='/assets/css/noscript.css') }}"/></noscript>
-		<style>
-			#telegram-warning {
-				margin: 0 0 1em;
-				padding: 0.75em 1em;
-				background: #fff4ce;
-				color: #493507;
-				border-left: 4px solid #986600;
-				border-radius: 0.25em;
-			}
-
-			table {
-			  width: 100%;
-			  border-collapse: collapse;
-			}
-			th, td {
-			  border: 1px solid black;
-			  padding: 8px;
-			  text-align: left;
-			}
-			h1 {
-				text-align: center;       /* Центрирует текст внутри контейнера */
-				margin-bottom: 20px;      /* Добавляет отступ снизу */
-				}
-	  	</style>
-
-		<style>
-		  td {
-			border: 1px solid black; /* Добавляем границу ячейкам */
-			text-align: center; /* Центрирование содержимого ячейки по горизонтали */
-			vertical-align: middle; /* Центрирование содержимого ячейки по вертикали */
-			padding: 10px; /* Добавляем отступы внутри ячейки */
-		  }
-		</style>
-		<style>
-			.menu {
-				max-width: 600px;
-				margin: 0 auto;
-			}
-
-			.menu-section {
-				background-color: #fff;
-				border: 1px solid #ccc;
-				border-radius: 5px;
-				margin-bottom: 20px;
-				padding: 15px;
-			}
-
-			.section-title {
-				margin: 0;
-				padding-bottom: 10px;
-				border-bottom: 1px solid #ddd;
-				font-size: 18px;
-			}
-
-			#notification-settings-form, #notification-display-form { margin: 1rem 0 0; }
-			#notification-settings-form [hidden] { display: none; }
-			#notification-settings-form input[type="checkbox"] {
-				appearance: auto;
-				display: inline-block;
-				width: 1em;
-				height: 1em;
-				margin-right: 0.4em;
-			}
-			#notification-settings-form :is(input[type="number"], input[type="text"], select, textarea),
-			#notification-display-days {
-				width: 100%;
-				margin-bottom: 0.75rem;
-			}
-			#notification-settings-form label { display: block; }
-			#notification-expression { min-height: 7rem; font-family: monospace; }
-			#notification-settings-status { margin: 0.5rem 0 0; }
-
-			#main > .panel[hidden] { display: none; }
-			#nav a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-			#notifications h2 { margin: 0; }
-			#notification-status { margin: 0.4rem 0 1rem; }
-			#tiles { display: grid; gap: 1rem; }
-			.tile {
-				min-width: 0;
-				border: 1px solid #d5dbe2;
-				border-radius: 0.6rem;
-				padding: 1rem;
-				overflow-wrap: anywhere;
-			}
-			.tile h3 { margin: 0 0 0.6rem; }
-			.tile-description p:last-child { margin-bottom: 0; }
-			.tile-previews, .tile-actions {
-				display: grid;
-				grid-template-columns: repeat(2, minmax(0, 1fr));
-				gap: 0.5rem;
-			}
-			.tile-actions { margin-top: 0.6rem; }
-			.tile button {
-				min-height: 48px;
-				padding: 0.5rem;
-				font: inherit;
-				font-weight: 600;
-				line-height: 1.2;
-				border-radius: 0.35rem;
-				touch-action: manipulation;
-			}
-			.tile button:focus-visible {
-				outline: 2px solid #1366ae;
-				outline-offset: 2px;
-			}
-			.tile button:disabled { opacity: 0.65; }
-			.tile button[data-tag="ANOMALY"] { background: #146344; color: #fff; }
-			.tile button[data-tag="NOT ANOMALY"] { background: #a13039; color: #fff; }
-			.tile button[data-action] { background: #f3f5f7; color: #253446; border: 1px solid #d5dbe2; }
-			.tile .tile-preview { background: #f5f6f8; padding: 0; cursor: zoom-in; }
-			.tile-preview img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
-			.tile-status { margin: 0; color: #8d2834; }
-			.tile-status:not(:empty) { margin-top: 0.6rem; }
-			html:has(#notification-preview[open]) { overflow: hidden; }
-			#notification-preview {
-				inset: 0;
-				width: 100%;
-				height: 100dvh;
-				max-width: none;
-				max-height: none;
-				margin: 0;
-				padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
-					max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
-				border: 0;
-				background: #101820;
-				color: #edf3f8;
-				overflow: auto;
-			}
-			#notification-preview[open] { display: grid; grid-template-rows: auto minmax(8rem, 1fr) auto; gap: 0.75rem; }
-			.viewer-header, .viewer-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; }
-			.viewer-header { justify-content: space-between; }
-			.viewer-footer { justify-content: center; }
-			.viewer-header h2 { color: inherit; font-size: 1rem; overflow-wrap: anywhere; margin: 0; }
-			.viewer-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35rem; }
-			#notification-preview :is(button, a) {
-				display: inline-grid;
-				place-items: center;
-				width: auto;
-				min-width: 44px;
-				min-height: 44px;
-				margin: 0;
-				padding: 0.45rem 0.75rem;
-				border: 1px solid #546579;
-				border-radius: 0.4rem;
-				background: #213040;
-				color: inherit;
-				font: 600 0.875rem/1.2 system-ui, sans-serif;
-				text-decoration: none;
-				touch-action: manipulation;
-				transition: none;
-			}
-			#notification-preview a[hidden] { display: none; }
-			#notification-preview button[aria-pressed="true"] { background: #d4e8fa; color: #09223a; }
-			#notification-preview button:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; cursor: default; }
-			#notification-preview :is(button, a):focus-visible { outline: 2px solid #b2dcff; outline-offset: 2px; }
-			.viewer-canvas {
-				position: relative;
-				display: grid;
-				place-items: center;
-				overflow: hidden;
-				background: #080d13;
-				border-radius: 0.5rem;
-				touch-action: none;
-				user-select: none;
-			}
-			.viewer-canvas[data-zoomed] { cursor: grab; }
-			.viewer-canvas[data-dragging] { cursor: grabbing; }
-			.viewer-canvas img { display: block; max-width: none; pointer-events: none; }
-			.viewer-canvas img[hidden] { display: none; }
-			.viewer-canvas img[data-cutout] { image-rendering: pixelated; }
-			.viewer-message { margin: 0; padding: 1rem; text-align: center; }
-			#notification-preview .viewer-fit { min-width: 68px; font-variant-numeric: tabular-nums; }
-			.viewer-hint { text-align: center; flex-basis: 100%; font-size: 0.75rem; color: #b9c9d8; margin: 0; }
-			.viewer-hint-touch { display: none; }
-			@media (pointer: coarse) {
-				.viewer-hint-mouse { display: none; }
-				.viewer-hint-touch { display: block; }
-			}
-			@media (max-width: 736px) {
-				#wrapper { justify-content: flex-start; }
-				#nav { display: flex; flex-wrap: wrap; height: auto; margin-bottom: 0.5rem; gap: 0.25rem; }
-				#nav a {
-					width: auto;
-					height: auto;
-					min-height: 48px;
-					margin: 0;
-					padding: 0.4rem;
-					font-size: 1rem;
-					line-height: 1;
-					display: grid;
-					justify-items: center;
-					align-content: center;
-					gap: 0.25rem;
-					opacity: 1;
-					border-radius: 0.35rem;
-				}
-				#nav a.active { background: #fff; color: #242d38; }
-				#nav a span {
-					display: block;
-					position: static;
-					margin: 0;
-					width: auto;
-					height: auto;
-					line-height: 1.2;
-					opacity: 1;
-					background: transparent;
-					color: inherit;
-					font-size: 0.6875rem;
-				}
-				#nav a:after, #nav a span:after { display: none; }
-				#main > #notifications { padding: 1rem 0.625rem; }
-				.tile { padding: 0.75rem; }
-			}
-		</style>
+		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/workspace.css') }}"/>
 		<script>
 			const token_ = {{ (token or '') | tojson }};
 
@@ -236,62 +23,57 @@
 	</head>
 	<body class="is-preload">
 
-		<!-- Wrapper-->
-			<div id="wrapper">
-
-				<!-- Nav -->
-					<nav id="nav">
-						<a href="#home" class="icon solid fa-home"><span>Home</span></a>
-						{% if not user %}
-						<a href="#registration" class="icon solid fa-user"><span>Registration</span></a>
-						{% endif %}
-						{% if user %}
-							<a href="#work" class="icon solid fa-folder"><span>Reactions</span></a>
-							<a href="#notifications" class="icon solid fa-newspaper"><span>Notifications</span></a>
-							<!-- <a href="#TNS" class="icon solid fa-wifi"><span>TNS form</span></a> -->
-							<a href="#Settings" class="icon solid fa-wrench"><span>Settings</span></a>
-						{% endif %}
-						<a href="#ReadME" class="icon solid fa-question"><span>ReadME</span></a>
-					</nav>
+		<header class="topbar">
+			<div class="topbar-inner">
+				<a class="brand" href="{{ '#notifications' if user else '#home' }}">
+					<span class="brand-mark icon solid fa-satellite-dish" aria-hidden="true"></span>
+					Anomaly Base
+				</a>
+				<nav id="nav" aria-label="Main navigation">
+					{% if user %}
+					<a href="#notifications" class="icon solid fa-newspaper"><span>Notifications</span></a>
+					<a href="#work" class="icon solid fa-folder"><span>Reactions</span></a>
+					<a href="#Settings" class="icon solid fa-sliders-h"><span>Settings</span></a>
+					<a href="#home" class="icon solid fa-user"><span>Account</span></a>
+					{% else %}
+					<a href="#home" class="icon solid fa-user"><span>Sign in</span></a>
+					<a href="#registration" class="icon solid fa-user-plus"><span>Register</span></a>
+					{% endif %}
+					<a href="#ReadME" class="icon solid fa-book-open"><span>Guide</span></a>
+				</nav>
+			</div>
+		</header>
+		<div id="wrapper">
 					{% if request.app.state.telegram_warning %}
 					<p id="telegram-warning" role="status">{{ request.app.state.telegram_warning }}</p>
 					{% endif %}
 
 				<!-- Main -->
-					<div id="main" data-default-panel="{{ 'notifications' if user else 'home' }}">
-							<article id="home" class="panel intro">
+					<main id="main" data-default-panel="{{ 'notifications' if user else 'home' }}">
+							<article id="home" class="panel">
 
 
 									{% if user %}
 										<header>
 											<h1>Hello, {{user.name}}!</h1>
-											<p>click on the tab to the right to view reactions</p>
-										</header>
-										<a href="#work" class="jumplink pic">
-											<span class="arrow icon solid fa-chevron-right"><span>Data</span></span>
-											<div class="container">
-												<img src="{{ url_for('static', path='/images/fink.jpg') }}"  alt="" style="max-width: 100%; max-height: 100%;"/>
-											</div>
+											</header>
+										<a class="account-reactions" href="#work">
+											<img src="{{ url_for('static', path='/images/fink.jpg') }}" alt="" loading="lazy">
+											View your reactions
 										</a>
-
 									{% else %}
 										<header>
-											<h1>Authorization</h1>
-											<p>enter your login and password in the form on the right</p>
+											<h1>Sign in</h1>
 										</header>
 										{% for error in errors %}
-											<p style="color: red">{{ error }}</p>
+											<p role="alert">{{ error }}</p>
 										{% endfor %}
 										<form action="/auth/login" method="post">
-											<div class="col-6 col-12-medium">
-												<input type="text" name="username" placeholder="username" value="{{ username }}" required>
-											</div>
-											<p> </p>
-											<div class="col-12">
-												<input type="password" name="password" placeholder="password" value="{{ password }}" required>
-											</div>
-												<p> </p>
-											<input type="submit" value="Login">
+											<label for="login-name">Username</label>
+											<input id="login-name" name="username" type="text" autocomplete="username" value="{{ username }}" required>
+											<label for="login-password">Password</label>
+											<input id="login-password" name="password" type="password" autocomplete="current-password" required>
+											<button type="submit">Sign in</button>
 										</form>
 									{% endif %}
 							</article>
@@ -299,10 +81,10 @@
 							<article id="work" class="panel">
 								{% if user %}
 									<header>
-										<h2>Your reactions ️</h2>
+										<h2>Your reactions</h2>
 									</header>
 									<p>Hello, {{ user.name }}! You have {{count}} reactions now. The table content is updated when the page is refreshed.</p>
-									<div class="scrollable">
+									<div class="scrollable" tabindex="0" role="region" aria-label="Reaction history">
 										<table class="dataframe">
 										  <thead>
 											<tr style="text-align: right;">
@@ -374,15 +156,18 @@
 						{% if not user %}
 						<article id="registration" class="panel">
 							<div class="form-container">
-								<h3>Register</h3>
-								<h2>   </h2>
+								<h1>Register</h1>
 								<form id="registerForm">
-									<input type="text" id="name" name="name" placeholder="Name" required>
-									<input type="password" id="password" name="password" placeholder="Password" required>
-									<input type="text" id="full_name" name="full_name" placeholder="Full Name (It can be used, for example, when sending to TNS)">
-									<button type="submit">Sign Up</button>
+									<label for="name">Username</label>
+									<input autocomplete="username" type="text" id="name" name="name" required>
+									<label for="password">Password</label>
+									<input autocomplete="new-password" type="password" id="password" name="password" required>
+									<label for="full_name">Full name (optional)</label>
+									<input autocomplete="name" type="text" id="full_name" name="full_name" aria-describedby="full-name-help">
+									<p id="full-name-help">You can use this name in TNS reports.</p>
+									<button type="submit">Sign up</button>
 								</form>
-								<div class="error-message" id="errorMessage"></div>
+								<div role="alert" class="error-message" id="errorMessage"></div>
 
 								<script>
 									document.getElementById('registerForm').addEventListener('submit', async function(event) {
@@ -421,7 +206,10 @@
 
 						{% if user %}
 							<article id="notifications" class="panel">
-								<h2 tabindex="-1">Notifications</h2>
+								<header class="panel-heading">
+									<h2 tabindex="-1">Notifications</h2>
+									<a href="#Settings" class="period-link" title="Change the notification display period"><span aria-hidden="true" class="icon solid fa-calendar-alt"></span> Last {{ display_days }} day{{ '' if display_days == 1 else 's' }}</a>
+								</header>
 								<p id="notification-status" role="status">{% if tiles_count %}{{ tiles_count }} notification{{ '' if tiles_count == 1 else 's' }}{% else %}No notifications.{% endif %}</p>
 								<div id="tiles">
 									{% for tile in tiles %}
@@ -431,9 +219,11 @@
 											<div class="tile-previews">
 												<button type="button" class="tile-preview" aria-label="Enlarge light curve">
 													<img src="{{ tile.curve }}" alt="Light curve" loading="lazy" decoding="async">
+													<span class="preview-caption">Light curve <i class="icon solid fa-expand" aria-hidden="true"></i></span>
 												</button>
 												<button type="button" class="tile-preview" aria-label="Enlarge cutout">
 													<img src="{{ tile.cutout }}" alt="Cutout" loading="lazy" decoding="async">
+													<span class="preview-caption">Cutout <i class="icon solid fa-expand" aria-hidden="true"></i></span>
 												</button>
 											</div>
 											<div class="tile-description">{{ tile.description }}</div>
@@ -503,6 +293,7 @@
                             </article>
 
 							<article id="Settings" class="panel">
+								<header class="panel-heading"><h2>Settings</h2><button type="button" id="logout-button">Logout</button></header>
 								<div class="menu">
 									<section class="menu-section">
 										<h2 class="section-title">Notification history</h2>
@@ -548,7 +339,6 @@
 											<p id="notification-settings-status" role="status">Loading notification settings…</p>
 										</form>
 									</section>
-									<button type="button" id="logout-button">Logout</button>
 
 								</div>
 
@@ -579,26 +369,10 @@
 						{% endif %}
 
 						<article id="ReadME" class="panel">
-							<div id="content"></div>
-							<script>
-								fetch('/ReadME.html')
-								  .then(response => response.text())
-								  .then(data => {
-									document.getElementById('content').innerHTML = data;
-								  })
-								  .catch(error => console.error('Ошибка при загрузке файла:', error));
-							</script>
+							<header class="panel-heading"><h2>Guide</h2><a href="/ReadME.html" target="_blank" rel="noopener">Open in a new tab</a></header>
+							<iframe title="Anomaly Base user guide" data-src="/ReadME.html"></iframe>
 						</article>
-
-					</div>
-
-				<!-- Footer -->
-					<div id="footer">
-						<ul class="copyright">
-							<li>Anomaly base</li>
-						</ul>
-					</div>
-
+					</main>
 			</div>
 
 			<script src="{{ url_for('static', path='/assets/js/main.js') }}"></script>

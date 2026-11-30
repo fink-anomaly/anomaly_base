@@ -219,7 +219,7 @@ def test_bundled_scripts_take_precedence_over_persistent_image_storage(client, t
 
 
 def test_empty_volume_serves_release_styles_fonts_and_images(client, tmp_path):
-    for path in ('assets/css/main.css', 'assets/css/images/bg.jpg', 'assets/webfonts/fa-solid-900.woff2',
+    for path in ('assets/css/main.css', 'assets/css/workspace.css', 'assets/css/images/bg.jpg', 'assets/webfonts/fa-solid-900.woff2',
                  'images/fink.jpg'):
         response = client.get('/static/' + path)
         assert response.status_code == 200 and response.content
