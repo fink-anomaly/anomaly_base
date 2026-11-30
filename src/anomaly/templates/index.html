@@ -6,7 +6,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/main.css') }}"/>
 		<noscript><link rel="stylesheet" href="{{ url_for('static', path='/assets/css/noscript.css') }}"/></noscript>
-		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/workspace.css') }}"/>
+		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/workspace.css') }}?v=classic"/>
 		<script>
 			const token_ = {{ (token or '') | tojson }};
 
@@ -23,27 +23,21 @@
 	</head>
 	<body class="is-preload">
 
-		<header class="topbar">
-			<div class="topbar-inner">
-				<a class="brand" href="{{ '#notifications' if user else '#home' }}">
-					<span class="brand-mark icon solid fa-satellite-dish" aria-hidden="true"></span>
-					Anomaly Base
-				</a>
-				<nav id="nav" aria-label="Main navigation">
-					{% if user %}
-					<a href="#notifications" class="icon solid fa-newspaper"><span>Notifications</span></a>
-					<a href="#work" class="icon solid fa-folder"><span>Reactions</span></a>
-					<a href="#Settings" class="icon solid fa-sliders-h"><span>Settings</span></a>
-					<a href="#home" class="icon solid fa-user"><span>Account</span></a>
-					{% else %}
-					<a href="#home" class="icon solid fa-user"><span>Sign in</span></a>
-					<a href="#registration" class="icon solid fa-user-plus"><span>Register</span></a>
-					{% endif %}
-					<a href="#ReadME" class="icon solid fa-book-open"><span>Guide</span></a>
-				</nav>
-			</div>
-		</header>
-		<div id="wrapper">
+			<div id="wrapper">
+
+				<!-- Nav -->
+					<nav id="nav" aria-label="Main navigation">
+						<a href="#home" class="icon solid fa-home"><span>Home</span></a>
+						{% if not user %}
+						<a href="#registration" class="icon solid fa-user"><span>Registration</span></a>
+						{% endif %}
+						{% if user %}
+							<a href="#work" class="icon solid fa-folder"><span>Reactions</span></a>
+							<a href="#notifications" class="icon solid fa-newspaper"><span>Notifications</span></a>
+							<a href="#Settings" class="icon solid fa-wrench"><span>Settings</span></a>
+						{% endif %}
+						<a href="#ReadME" class="icon solid fa-question"><span>ReadME</span></a>
+					</nav>
 					{% if request.app.state.telegram_warning %}
 					<p id="telegram-warning" role="status">{{ request.app.state.telegram_warning }}</p>
 					{% endif %}
@@ -373,6 +367,7 @@
 							<iframe title="Anomaly Base user guide" data-src="/ReadME.html"></iframe>
 						</article>
 					</main>
+				<div id="footer"><ul class="copyright"><li>Anomaly Base</li></ul></div>
 			</div>
 
 			<script src="{{ url_for('static', path='/assets/js/main.js') }}"></script>
