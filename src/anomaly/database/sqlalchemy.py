@@ -143,6 +143,10 @@ class NotificationSettingsRecord(AccountNotificationData, table=True):
     __tablename__ = 'notification_settings'
 
 
+class NotificationDisplayRecord(AccountNotificationData, table=True):
+    __tablename__ = 'notification_display'
+
+
 class FilterValidationRecord(AccountNotificationData, table=True):
     __tablename__ = 'notification_filter_validation'
 

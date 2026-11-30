@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import timedelta
 from pathlib import Path
 import signal
 import subprocess
@@ -12,6 +13,13 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 ZTFYear = Annotated[int, Field(strict=True, ge=2000, le=2099)]
+DEFAULT_DISPLAY_DAYS = 7
+
+
+class NotificationDisplaySettings(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    days: int = Field(strict=True, ge=1, le=timedelta.max.days)
 
 
 class NotificationFilter(BaseModel):

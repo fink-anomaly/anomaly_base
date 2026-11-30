@@ -152,6 +152,36 @@ def test_old_or_undated_cards_are_hidden(client, headers, description):
     assert not BeautifulSoup(client.get('/').text, 'html.parser').select('#tiles .tile')
 
 
+def test_account_display_period_can_reveal_and_hide_an_existing_card(client, headers):
+    from datetime import datetime, timedelta
+    from bs4 import BeautifulSoup
+
+    def page(authorization):
+        client.cookies.set('access_token', authorization)
+        return BeautifulSoup(client.get('/').text, 'html.parser')
+
+    url = '/user/notification-settings/display'
+    timestamp = (datetime.utcnow() - timedelta(days=9)).strftime('%Y-%m-%d %H:%M:%S.%f')
+    assert upload(client, headers, description='UTC: ' + timestamp).status_code == 200
+    original = page(headers['Authorization'])
+    assert original.select_one('#notification-display-days')['value'] == '7'
+    assert not original.select('#tiles .tile')
+    assert client.put(url, headers=headers, json={'days': 10}).status_code == 204
+    # A selection update from an older client must preserve the display period.
+    assert client.put('/user/notification-settings', headers=headers, json={'notification_count': 3}).is_success
+    expanded = page(headers['Authorization'])
+    assert expanded.select_one('#notification-display-days')['value'] == '10'
+    assert expanded.select_one('#notification-status').get_text(strip=True) == '1 pending'
+    assert expanded.select_one('#tiles .tile')['data-ztf-id'] == OID
+
+    assert client.post('/user/signup', json={'name': 'other', 'password': 'example'}).is_success
+    token = client.post('/user/signin', data={'username': 'other', 'password': 'example'}).json()['access_token']
+    assert page('Bearer ' + token).select_one('#notification-display-days')['value'] == '7'
+    assert client.put(url, headers=headers, json={'days': 1}).status_code == 204
+    assert not page(headers['Authorization']).select('#tiles .tile')
+    assert client.get('/user/notification-settings', headers=headers).json()['notification_count'] == 3
+
+
 def test_duplicate_history_rows_can_be_selected_individually(client, headers):
     from models.mongo import reaction
     from tests.test_known_regressions import insert

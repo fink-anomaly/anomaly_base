@@ -35,6 +35,8 @@ from routes.upload import image_router, notification_image_paths, telegram_feedb
 from routes.upload import images
 from routes.users import config
 from routes.users import user_router
+from routes.users import notification_display_days
+from notification_settings import DEFAULT_DISPLAY_DAYS
 
 from auth.hash_password import HashPassword
 from auth.jwt_handler import create_access_token
@@ -406,6 +408,7 @@ def get_datetime_from_description(description: str) -> datetime.datetime | None:
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     user = None
+    display_days = DEFAULT_DISPLAY_DAYS
     data = []
     tiles = []
     im_ids = []
@@ -414,17 +417,18 @@ async def index(request: Request):
         user = string_extra(user)
 
         if user:
+            display_days = await notification_display_days(user.name)
             try:
                 data = await get_reactions_table(user.name)
             except Exception:
                 logger.exception('Could not load reaction history')
             tiles = await (await images.find_with_user(user.name)).to_list()
         now_utc = datetime.datetime.utcnow()
-        seven_days_ago = now_utc - datetime.timedelta(days=7)
+        display_window = datetime.timedelta(days=display_days)
 
         for obj in tiles:
             tile_date = get_datetime_from_description(obj.description)
-            if not tile_date or tile_date < seven_days_ago:
+            if not tile_date or now_utc - tile_date > display_window:
                 continue
 
             buf = attr_carrier()
@@ -458,6 +462,8 @@ async def index(request: Request):
         "token": request.cookies.get('access_token') if not user is None else '',
         "count": len(data) if not data is None else 0,
         "tiles": im_ids,
+        "display_days": display_days,
+        "max_display_days": datetime.timedelta.max.days,
         'tiles_count': len(im_ids)
     }
     return templates.TemplateResponse("index.html", context)

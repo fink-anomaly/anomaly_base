@@ -1,4 +1,26 @@
 (() => {
+	const displayForm = document.getElementById('notification-display-form');
+	displayForm?.addEventListener('submit', async event => {
+		event.preventDefault();
+		const button = displayForm.querySelector('button');
+		const status = displayForm.querySelector('[role="status"]');
+		button.disabled = true;
+		status.textContent = 'Saving…';
+		try {
+			const response = await fetch('/user/notification-settings/display', {
+				method: 'PUT',
+				headers: {'Authorization': token_, 'Content-Type': 'application/json'},
+				body: JSON.stringify({days: displayForm.elements.days.valueAsNumber}),
+			});
+			if (!response.ok) throw new Error();
+			history.replaceState(null, '', '#notifications');
+			window.location.reload();
+		} catch {
+			status.textContent = 'Could not save the display period. Try again.';
+			button.disabled = false;
+		}
+	});
+
 	const form = document.getElementById('notification-settings-form');
 	if (!form) return;
 

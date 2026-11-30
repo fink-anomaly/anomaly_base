@@ -60,7 +60,7 @@
 				font-size: 18px;
 			}
 
-			#notification-settings-form { margin: 1rem 0 0; }
+			#notification-settings-form, #notification-display-form { margin: 1rem 0 0; }
 			#notification-settings-form [hidden] { display: none; }
 			#notification-settings-form input[type="checkbox"] {
 				appearance: auto;
@@ -69,7 +69,8 @@
 				height: 1em;
 				margin-right: 0.4em;
 			}
-			#notification-settings-form :is(input[type="number"], input[type="text"], select, textarea) {
+			#notification-settings-form :is(input[type="number"], input[type="text"], select, textarea),
+			#notification-display-days {
 				width: 100%;
 				margin-bottom: 0.75rem;
 			}
@@ -503,6 +504,15 @@
 
 							<article id="Settings" class="panel">
 								<div class="menu">
+									<section class="menu-section">
+										<h2 class="section-title">Notification history</h2>
+										<form id="notification-display-form">
+											<label for="notification-display-days">Days of pending notifications to show</label>
+											<input id="notification-display-days" name="days" type="number" min="1" max="{{ max_display_days }}" required value="{{ display_days }}">
+											<button type="submit">Save and view notifications</button>
+											<p role="status"></p>
+										</form>
+									</section>
 									<section class="menu-section">
 										<h2 class="section-title">Notification selection</h2>
 										<form id="notification-settings-form">

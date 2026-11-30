@@ -45,6 +45,12 @@ def test_notification_settings_reject_invalid_values(client, headers, preference
 def test_notification_settings_require_authentication(client):
     assert client.get(SETTINGS).status_code == 401
     assert client.put(SETTINGS, json=DEFAULTS).status_code == 401
+    assert client.put(SETTINGS + '/display', json={'days': 30}).status_code == 401
+
+
+@pytest.mark.parametrize('days', [0, -1, 2.5, True, '7', 10**20])
+def test_invalid_notification_display_period_is_rejected(client, headers, days):
+    assert client.put(SETTINGS + '/display', headers=headers, json={'days': days}).status_code == 422
 
 
 def test_server_validation_is_required_before_fink_reads_an_expression(client, headers, app_module, monkeypatch):
@@ -113,12 +119,14 @@ def test_failed_spark_validation_keeps_previous_preferences(client, headers, mon
 
 def test_sqlite_settings_add_table_and_update_existing_record(tmp_path, monkeypatch):
     from sqlmodel import create_engine
-    from database.sqlalchemy import Base, FilterValidationRecord, NotificationSettingsRecord
+    from database.sqlalchemy import Base, FilterValidationRecord, NotificationDisplayRecord, NotificationSettingsRecord
 
     engine = create_engine(f'sqlite:///{tmp_path / "settings.sqlite"}')
     monkeypatch.setattr(Base, 'engine', engine)
     try:
         Base.metadata.create_all(engine)
+        assert NotificationDisplayRecord.load('demo') == {}
+        NotificationDisplayRecord.store('demo', {'days': 14})
         assert NotificationSettingsRecord.load('demo') == {}
         NotificationSettingsRecord.store('demo', {'notification_count': 15})
         NotificationSettingsRecord.store('demo', {'notification_count': 0, 'filter': {}})
@@ -127,5 +135,6 @@ def test_sqlite_settings_add_table_and_update_existing_record(tmp_path, monkeypa
         FilterValidationRecord.store('demo', {'result': 'analysis'})
         assert FilterValidationRecord.load('demo') == {'result': 'analysis'}
         assert NotificationSettingsRecord.load('demo')['notification_count'] == 0
+        assert NotificationDisplayRecord.load('demo') == {'days': 14}
     finally:
         engine.dispose()

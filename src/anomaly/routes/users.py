@@ -14,6 +14,7 @@ import aiohttp
 
 from models.base_types import User, TokenResponse
 from notification_settings import (
+    DEFAULT_DISPLAY_DAYS, NotificationDisplaySettings,
     SPARK_FILTER_ERRORS, SPARK_FILTER_POLICY, FilterValidation, NotificationSettings,
     SparkNotificationFilter, SparkValidationUnavailable, check_spark_filter,
 )
@@ -23,7 +24,7 @@ MODEL_SERVICE_IP = os.getenv('MODEL_SERVICE_IP')
 USE_MONGO = Settings().is_mongo()
 
 if not USE_MONGO:
-    from database.sqlalchemy import FilterValidationRecord, NotificationSettingsRecord
+    from database.sqlalchemy import FilterValidationRecord, NotificationDisplayRecord, NotificationSettingsRecord
 
 user_router = APIRouter(
     tags=["User"],
@@ -63,6 +64,27 @@ async def read_notification_preferences(username: str) -> dict:
         return account.get('notification_settings', {})
 
     return await run_in_threadpool(NotificationSettingsRecord.load, username)
+
+
+async def notification_display_days(username: str) -> int:
+    if USE_MONGO:
+        account = await User.get_motor_collection().find_one({'name': username}, {'notification_display': 1})
+        display = (account or {}).get('notification_display', {})
+    else:
+        display = await run_in_threadpool(NotificationDisplayRecord.load, username)
+    return display.get('days', DEFAULT_DISPLAY_DAYS)
+
+
+@user_router.put('/notification-settings/display', status_code=status.HTTP_204_NO_CONTENT)
+async def store_notification_display(display: NotificationDisplaySettings, username: str = Depends(authenticate)):
+    if USE_MONGO:
+        result = await User.get_motor_collection().update_one(
+            {'name': username}, {'$set': {'notification_display': display.model_dump()}},
+        )
+        if not result.matched_count:
+            raise HTTPException(status_code=404, detail='Account not found.')
+    else:
+        await run_in_threadpool(NotificationDisplayRecord.store, username, display.model_dump())
 
 
 def expression_hash(expression: str) -> str:
