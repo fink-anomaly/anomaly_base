@@ -222,7 +222,7 @@ def test_username_is_not_evaluated_in_template_scripts(client):
         setInterval(callback) {callbacks.push(callback); return 1;}, clearInterval() {}, console
     }; vm.createContext(context);"""
     code = prelude + 'for (const source of ' + json.dumps(scripts) + ') vm.runInContext(source,context);'
-    code += '(async () => {for (let i=0; i<callbacks.length; i++) await callbacks[i](); await context.window.onload(); if (context.injected) process.exit(1);})().catch(error => {console.error(error); process.exit(1);});'
+    code += '(async () => {for (let i=0; i<callbacks.length; i++) await callbacks[i](); await context.window.onload?.(); if (context.injected) process.exit(1);})().catch(error => {console.error(error); process.exit(1);});'
     result = subprocess.run(['node', '-e', code], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 

@@ -40,15 +40,6 @@
 		  }
 		</style>
 		<style>
-			progress {
-				width: 100%;
-				height: 20px;
-			}
-
-			#progressContainer {
-				margin-top: 20px;
-			}
-
 			.menu {
 				max-width: 600px;
 				margin: 0 auto;
@@ -69,24 +60,6 @@
 				font-size: 18px;
 			}
 
-			.section-items {
-				list-style-type: none;
-				padding: 0;
-				margin: 10px 0 0 0;
-			}
-
-			.section-items li {
-				margin: 5px 0;
-			}
-
-			.section-items a {
-				text-decoration: none;
-				color: #2c3e50;
-			}
-
-			.section-items a:hover {
-				color: #3498db;
-			}
 			#notification-settings-form { margin: 1rem 0 0; }
 			#notification-settings-form [hidden] { display: none; }
 			#notification-settings-form input[type="checkbox"] {
@@ -248,7 +221,6 @@
 		</style>
 		<script>
 			const token_ = {{ (token or '') | tojson }};
-            const currentUsername = {{ (user.name if user else '') | tojson }};
 
 			async function saveReaction(ztfId, candidId, tag) {
 				const response = await fetch('/reaction/new', {
@@ -566,19 +538,7 @@
 											<p id="notification-settings-status" role="status">Loading notification settings…</p>
 										</form>
 									</section>
-									<div class="menu-section">
-										<h2 class="section-title">Model Dashboard</h2>
-										<ul class="section-items">
-											<li>Last Update Time: <span id="last-update" style="font-size: 19px;">Loading...</span></li>
-											<li>Last Deployment Time: <span id="last-deployment" style="font-size: 19px;">Loading...</span></li>
-											<li><button id="trainButton" onclick="retrainModel()">Request Model Update</button></li>
-											<div id="progressContainer" style="display: none;">
-												<progress id="progressBar" value="0" max="4"></progress>
-												<span id="statusText"></span>
-											</div>
-											<li><button id="logout-button">Logout</button></li>
-										</ul>
-									</div>
+									<button type="button" id="logout-button">Logout</button>
 
 								</div>
 
@@ -601,132 +561,6 @@
 										}
 									});
 
-									document.addEventListener('DOMContentLoaded', () => {
-
-										const startTrainingProcess = async () => {
-											const modelName = currentUsername;
-											const progressBar = document.getElementById('progressBar');
-											const statusText = document.getElementById('statusText');
-											const progressContainer = document.getElementById('progressContainer');
-
-											progressContainer.style.display = 'none';
-
-											try {
-
-												statusText.textContent = '';
-
-												let isTrainingComplete = false;
-												let hasStarted = false;
-
-												const intervalId = setInterval(async () => {
-													if (isTrainingComplete) return;
-
-													try {
-														const response = await fetch(`/user/get_training_status/${encodeURIComponent(currentUsername)}`);
-														if (!response.ok) {
-															const errorData = await response.json();
-															throw new Error(errorData.detail || 'Getting status error');
-														}
-
-														const data = await response.json();
-														const currentStatus = data.training_status;
-
-														if (currentStatus === 0) {
-															progressContainer.style.display = 'none';
-															statusText.textContent = '';
-														} else {
-															if (!hasStarted) {
-																progressContainer.style.display = 'block';
-																hasStarted = true;
-															}
-															progressBar.value = currentStatus;
-
-															switch (currentStatus) {
-																case 1:
-																	statusText.textContent = 'Loading data...';
-																	break;
-																case 2:
-																	statusText.textContent = 'Preprocessing...';
-																	break;
-																case 3:
-																	statusText.textContent = 'Training...';
-																	break;
-																case 4:
-																	statusText.textContent = 'Uploading...';
-																	isTrainingComplete = true;
-																	clearInterval(intervalId);
-																	setTimeout(() => {
-																		progressContainer.style.display = 'none';
-																	}, 1000);
-																	break;
-															}
-														}
-													} catch (error) {
-														console.error('Ошибка при получении статуса:', error.message);
-													}
-												}, 30000);
-											} catch (error) {
-												console.error('Ошибка при запуске обучения:', error.message);
-											}
-										};
-										startTrainingProcess();
-									});
-									
-									
-									
-									function formatDateTime(dateTimeStr) {
-										const match = dateTimeStr.match(/^(.+T\d{2}:\d{2}:\d{2})(\.\d+)?(.*)$/);
-										if (match) {
-											return match[1] + (match[3] || '');
-										}
-										return dateTimeStr;
-										}
-
-									async function fetchModelInfo() {
-
-										try {
-											const lastUpdateResponse = await fetch(`/user/get_last_update_model/${encodeURIComponent(currentUsername)}`);
-											if (!lastUpdateResponse.ok) {
-												console.error('Model service offline');
-												return;
-											}
-											const lastUpdateData = await lastUpdateResponse.json();
-											document.getElementById('last-update').innerText = lastUpdateData.last_update_time ? formatDateTime(lastUpdateData.last_update_time) : 'No data';
-
-											const lastDeploymentResponse = await fetch(`/user/get_last_download_model/${encodeURIComponent(currentUsername)}`);
-											if (!lastDeploymentResponse.ok) {
-												console.error('Model service offline');
-												return;
-											}
-											const lastDeploymentData = await lastDeploymentResponse.json();
-											document.getElementById('last-deployment').innerText = lastDeploymentData.last_download_time ? formatDateTime(lastDeploymentData.last_download_time) : 'No data';
-										} catch (error) {
-											console.error('Error fetching model info:', error);
-											// alert('Error: ' + error.message);
-										}
-									}
-
-									async function retrainModel() {
-
-										try {
-											const response = await fetch(`/reaction/retrain_model${encodeURIComponent(currentUsername)}`, {
-											method: 'GET',
-											headers: {
-													'Authorization': token_
-											}
-											});
-
-											if (!response.ok) throw new Error('Failed to retrain model');
-
-											const data = await response.json();
-											alert(`Retrain Model Response: ${JSON.stringify(data)}`);
-										} catch (error) {
-											console.error('Error retraining model:', error);
-											alert('Error: ' + error.message);
-										}
-									}
-
-									window.onload = fetchModelInfo;
 								</script>
 							</article>
 
