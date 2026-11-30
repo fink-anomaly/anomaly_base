@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 ZTFYear = Annotated[int, Field(strict=True, ge=2000, le=2099)]
-DEFAULT_DISPLAY_DAYS = 7
+DEFAULT_DISPLAY_DAYS = 10
 
 
 class NotificationDisplaySettings(BaseModel):

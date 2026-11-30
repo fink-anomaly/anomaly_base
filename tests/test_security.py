@@ -204,7 +204,7 @@ def test_notifications_are_the_signed_in_default(client, headers):
     signed_in = BeautifulSoup(client.get('/').text, 'html.parser')
     assert signed_in.select_one('#main')['data-default-panel'] == 'notifications'
     assert signed_in.select_one('#nav a[href="#home"]')
-    assert signed_in.select_one('#notification-status').get_text(strip=True) == 'No pending notifications.'
+    assert signed_in.select_one('#notification-status').get_text(strip=True) == 'No notifications.'
 
 
 def test_username_is_not_evaluated_in_template_scripts(client):

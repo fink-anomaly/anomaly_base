@@ -422,7 +422,7 @@
 						{% if user %}
 							<article id="notifications" class="panel">
 								<h2 tabindex="-1">Notifications</h2>
-								<p id="notification-status" role="status">{{ tiles_count ~ ' pending' if tiles_count else 'No pending notifications.' }}</p>
+								<p id="notification-status" role="status">{% if tiles_count %}{{ tiles_count }} notification{{ '' if tiles_count == 1 else 's' }}{% else %}No notifications.{% endif %}</p>
 								<div id="tiles">
 									{% for tile in tiles %}
 										<section class="tile" id="tile-{{ tile.id }}" data-id="{{ tile.id }}"
@@ -507,7 +507,7 @@
 									<section class="menu-section">
 										<h2 class="section-title">Notification history</h2>
 										<form id="notification-display-form">
-											<label for="notification-display-days">Days of pending notifications to show</label>
+											<label for="notification-display-days">Days to show</label>
 											<input id="notification-display-days" name="days" type="number" min="1" max="{{ max_display_days }}" required value="{{ display_days }}">
 											<button type="submit">Save and view notifications</button>
 											<p role="status"></p>

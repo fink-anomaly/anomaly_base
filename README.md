@@ -98,9 +98,9 @@ The image includes the JavaScript from `src/anomaly/web_js` and serves it at
 
 ## Per-account notification selection
 
-In **Settings → Notification history**, choose how many days of pending
-notifications to display. The default is 7. The window uses the UTC observation
-time on each card. Increasing it brings older pending cards back into view.
+In **Settings → Notification history**, choose how many days of notifications
+to display. The default is 10. The window uses the UTC observation
+time on each card. Increasing it brings older unreviewed cards back into view.
 
 In **Settings → Notification selection**, leave the count blank to use Fink's
 default, choose 0 to pause new notifications, or enter a limit from 1 to 500.

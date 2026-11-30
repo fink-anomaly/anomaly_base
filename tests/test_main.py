@@ -164,21 +164,22 @@ def test_account_display_period_can_reveal_and_hide_an_existing_card(client, hea
     timestamp = (datetime.utcnow() - timedelta(days=9)).strftime('%Y-%m-%d %H:%M:%S.%f')
     assert upload(client, headers, description='UTC: ' + timestamp).status_code == 200
     original = page(headers['Authorization'])
-    assert original.select_one('#notification-display-days')['value'] == '7'
-    assert not original.select('#tiles .tile')
-    assert client.put(url, headers=headers, json={'days': 10}).status_code == 204
+    assert original.select_one('#notification-display-days')['value'] == '10'
+    assert original.select_one('#tiles .tile')['data-ztf-id'] == OID
+    assert client.put(url, headers=headers, json={'days': 7}).status_code == 204
     # A selection update from an older client must preserve the display period.
     assert client.put('/user/notification-settings', headers=headers, json={'notification_count': 3}).is_success
-    expanded = page(headers['Authorization'])
-    assert expanded.select_one('#notification-display-days')['value'] == '10'
-    assert expanded.select_one('#notification-status').get_text(strip=True) == '1 pending'
-    assert expanded.select_one('#tiles .tile')['data-ztf-id'] == OID
+    shortened = page(headers['Authorization'])
+    assert shortened.select_one('#notification-display-days')['value'] == '7'
+    assert not shortened.select('#tiles .tile')
 
     assert client.post('/user/signup', json={'name': 'other', 'password': 'example'}).is_success
     token = client.post('/user/signin', data={'username': 'other', 'password': 'example'}).json()['access_token']
-    assert page('Bearer ' + token).select_one('#notification-display-days')['value'] == '7'
-    assert client.put(url, headers=headers, json={'days': 1}).status_code == 204
-    assert not page(headers['Authorization']).select('#tiles .tile')
+    assert page('Bearer ' + token).select_one('#notification-display-days')['value'] == '10'
+    assert client.put(url, headers=headers, json={'days': 14}).status_code == 204
+    expanded = page(headers['Authorization'])
+    assert expanded.select_one('#notification-status').get_text(strip=True) == '1 notification'
+    assert expanded.select_one('#tiles .tile')['data-ztf-id'] == OID
     assert client.get('/user/notification-settings', headers=headers).json()['notification_count'] == 3
 
 

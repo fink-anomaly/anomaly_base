@@ -74,7 +74,8 @@
 		tile.remove();
 		const count = tiles.childElementCount;
 		const result = savedTag ? `${ztfId} marked ${savedTag.toLowerCase()}.` : `${ztfId} removed.`;
-		notificationStatus.textContent = `${result} ${count ? count + ' pending' : 'No pending notifications.'}`;
+		const remaining = count ? `${count} notification${count === 1 ? '' : 's'}` : 'No notifications.';
+		notificationStatus.textContent = `${result} ${remaining}`;
 		if (focused && !document.getElementById('notifications').hidden) {
 			const focusTarget = next?.querySelector('[data-tag]:enabled, [data-action="remove"]:enabled')
 				|| document.querySelector('#notifications h2');
