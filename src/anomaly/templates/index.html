@@ -6,7 +6,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/main.css') }}"/>
 		<noscript><link rel="stylesheet" href="{{ url_for('static', path='/assets/css/noscript.css') }}"/></noscript>
-		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/workspace.css') }}?v=classic"/>
+		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/workspace.css') }}?v=classic-home"/>
 		<script>
 			const token_ = {{ (token or '') | tojson }};
 
@@ -44,16 +44,15 @@
 
 				<!-- Main -->
 					<main id="main" data-default-panel="{{ 'notifications' if user else 'home' }}">
-							<article id="home" class="panel">
-
-
+							<article id="home" class="panel{% if user %} intro{% endif %}">
 									{% if user %}
 										<header>
-											<h1>Hello, {{user.name}}!</h1>
-											</header>
-										<a class="account-reactions" href="#work">
+											<h1>Hello, {{ user.name }}!</h1>
+											<p>Select the photo to view your reactions.</p>
+										</header>
+										<a class="pic" href="#work" aria-label="View your reactions">
 											<img src="{{ url_for('static', path='/images/fink.jpg') }}" alt="" loading="lazy">
-											View your reactions
+											<span class="arrow icon solid fa-chevron-right" aria-hidden="true"></span>
 										</a>
 									{% else %}
 										<header>

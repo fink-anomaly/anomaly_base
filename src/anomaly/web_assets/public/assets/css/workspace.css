@@ -188,8 +188,11 @@ html:has(#notification-preview[open]) { overflow: hidden; }
 #telegram-warning { padding: .75em 1em; margin-bottom: 1em; background: #fff4ce; color: #493507; border-left: 4px solid #986600; }
 .scrollable { max-width: 100%; overflow-x: auto; }
 th, td { padding: .5rem; text-align: left; vertical-align: middle; border: 1px solid #ccc; }
-.account-reactions { display: inline-flex; align-items: center; gap: .75rem; }
-.account-reactions img { width: 4rem; height: 4rem; object-fit: contain; }
+#home.intro header { min-width: 0; overflow-wrap: anywhere; }
+#home .pic:focus-visible .arrow { outline: 2px solid white; outline-offset: -4px; }
+@media (min-width: 981px) {
+	#main > .panel.intro .pic { width: 50%; }
+}
 #ReadME iframe { display: block; width: 100%; height: 72vh; border: 0; margin-top: .8rem; }
 #tns-feedback { overflow-wrap: anywhere; }
 @media (min-width: 737px) {
