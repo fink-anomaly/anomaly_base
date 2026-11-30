@@ -108,6 +108,26 @@ def test_reaction_export_groups_admin_and_reporter_separately(client, headers, a
     assert rows['reporter']['positive'] == [{'ztf_id': OID, 'candid_id': '123'}]
 
 
+def test_settings_counts_only_own_reactions_including_for_admin(client, headers):
+    from bs4 import BeautifulSoup
+
+    def settings_total():
+        page = BeautifulSoup(client.get('/').text, 'html.parser')
+        return int(page.select_one('#Settings #account-reaction-count').get_text())
+
+    label = {'ztf_id': OID, 'candid_id': '123', 'tag': 'ANOMALY'}
+    assert client.post('/reaction/new', headers=headers, json=label).json()['created']
+    credentials = {'username': 'admin', 'password': 'test-password'}
+    assert client.post('/user/signup', json={'name': 'admin', 'password': credentials['password']}).is_success
+    admin = {'Authorization': 'Bearer ' + client.post('/user/signin', data=credentials).json()['access_token']}
+    client.cookies.set('access_token', admin['Authorization'])
+    assert settings_total() == 0
+    assert client.post('/reaction/new', headers=admin, json=label).json()['created']
+    label['tag'] = 'NOT ANOMALY'
+    assert not client.post('/reaction/new', headers=admin, json=label).json()['created']
+    assert settings_total() == 1
+
+
 def test_unauthenticated_writes_are_rejected(client):
     assert client.post('/reaction/new', json={'ztf_id': OID, 'tag': 'ANOMALY'}).status_code == 401
     assert upload(client, {}).status_code == 401

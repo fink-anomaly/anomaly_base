@@ -410,6 +410,7 @@ async def index(request: Request):
     user = None
     display_days = DEFAULT_DISPLAY_DAYS
     data = []
+    account_reaction_count = None
     tiles = []
     im_ids = []
     try:
@@ -420,6 +421,7 @@ async def index(request: Request):
             display_days = await notification_display_days(user.name)
             try:
                 data = await get_reactions_table(user.name)
+                account_reaction_count = sum(row['user'] == user.name for row in data)
             except Exception:
                 logger.exception('Could not load reaction history')
             tiles = await (await images.find_with_user(user.name)).to_list()
@@ -461,6 +463,7 @@ async def index(request: Request):
         "table": data,
         "token": request.cookies.get('access_token') if not user is None else '',
         "count": len(data) if not data is None else 0,
+        "account_reaction_count": account_reaction_count,
         "tiles": im_ids,
         "display_days": display_days,
         "max_display_days": datetime.timedelta.max.days,

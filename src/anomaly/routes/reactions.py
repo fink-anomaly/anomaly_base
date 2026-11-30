@@ -62,7 +62,8 @@ async def create_reaction(new_reaction: reaction, user: str = Depends(authentica
                                                 new_reaction.tag, str(datetime.datetime.now()))
     except AmbiguousReaction as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return {"message": "Updated!" if previous is not None else "Reaction added successfully"}
+    return {"message": "Updated!" if previous is not None else "Reaction added successfully",
+            "created": previous is None}
 
 
 

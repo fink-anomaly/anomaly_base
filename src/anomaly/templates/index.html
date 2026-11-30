@@ -17,6 +17,10 @@
 					body: JSON.stringify({ztf_id: ztfId, candid_id: candidId, tag})
 				});
 				if (response.status === 409) throw new Error((await response.json()).detail);
+				if (response.ok && (await response.json()).created) {
+					const total = document.getElementById('account-reaction-count');
+					if (total && total.value !== '') total.value = String(Number(total.value) + 1);
+				}
 				return response.ok;
 			}
 		</script>
@@ -287,6 +291,7 @@
 
 							<article id="Settings" class="panel">
 								<header class="panel-heading"><h2>Settings</h2><button type="button" id="logout-button">Logout</button></header>
+								<p>Total reactions: {% if account_reaction_count is not none %}<output id="account-reaction-count">{{ account_reaction_count }}</output>{% else %}Unavailable{% endif %}</p>
 								<div class="menu">
 									<section class="menu-section">
 										<h2 class="section-title">Notification history</h2>
