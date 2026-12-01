@@ -184,11 +184,8 @@ def tns_call(function, *args, **kwargs):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-def authorized_tns_settings(user: str = Depends(authenticate)):
-    settings = tns_call(TNSSettings.load)
-    if user not in settings.allowed_users:
-        raise HTTPException(status_code=403, detail="This account is not authorized to submit or inspect TNS reports.")
-    return settings
+def authenticated_tns_settings(_user: str = Depends(authenticate)) -> TNSSettings:
+    return tns_call(TNSSettings.load)
 
 
 @user_router.post("/submitTNS", status_code=202)
@@ -198,7 +195,7 @@ def submit_form(
     reporter: str = Form(...),
     at_type: str = Form(...),
     environment: str = Form(...),
-    settings: TNSSettings = Depends(authorized_tns_settings)
+    settings: TNSSettings = Depends(authenticated_tns_settings)
 ) -> dict:
     if environment != settings.environment:
         raise HTTPException(status_code=409, detail="The TNS environment changed. Reload the page before submitting.")
@@ -213,7 +210,7 @@ def submit_form(
 
 
 @user_router.get("/tns/reports/{report_id}")
-def get_tns_report(report_id: int, environment: str | None = None, settings: TNSSettings = Depends(authorized_tns_settings)) -> dict:
+def get_tns_report(report_id: int, environment: str | None = None, settings: TNSSettings = Depends(authenticated_tns_settings)) -> dict:
     if report_id <= 0:
         raise HTTPException(status_code=422, detail="Report ID must be positive.")
     if environment is None:
@@ -224,7 +221,7 @@ def get_tns_report(report_id: int, environment: str | None = None, settings: TNS
 
 
 @user_router.get("/tns/config")
-def get_tns_config(settings: TNSSettings = Depends(authorized_tns_settings)) -> dict:
+def get_tns_config(settings: TNSSettings = Depends(authenticated_tns_settings)) -> dict:
     return {"environment": settings.environment}
 
 @user_router.get("/{postfix}")

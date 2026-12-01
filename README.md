@@ -43,15 +43,14 @@ TNS_KEY=<BOT_API_KEY>
 TNS_BOT_ID=<NUMERIC_BOT_ID>
 TNS_BOT_NAME=<EXACT_BOT_NAME>
 TNS_ENVIRONMENT=sandbox
-TNS_ALLOWED_USERS=alice,bob
 ```
 
 The equivalent `secret_data.ini` section is `[TNS]`, with `key`, `bot_id`,
-`bot_name`, `environment` and `allowed_users`. Environment variables take
-precedence. Do not commit credentials. Only the named, authenticated accounts
-can submit reports or inspect this shared bot's report receipts. An empty
-allowlist grants access to nobody. Bot membership must permit reporting for
-Fink group 103; the ZTF data source group is 48.
+`bot_name` and `environment`. Environment variables take precedence. Do not
+commit credentials. Every signed-in Anomaly Base user can submit reports and
+check receipts through the shared bot. Existing deployments can remove the
+obsolete `TNS_ALLOWED_USERS` variable and `allowed_users` INI entry. The bot
+must have permission to report for Fink group 103. The ZTF data source group is 48.
 
 Sandbox is the default. Set `TNS_ENVIRONMENT=production` only after validating
 with your bot on the sandbox. The form displays the destination and requires

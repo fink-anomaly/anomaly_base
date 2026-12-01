@@ -79,7 +79,7 @@ def headers(client):
 def settings(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     for name, value in {'KEY': 'test-key', 'BOT_ID': '123', 'BOT_NAME': 'test-bot',
-                        'ENVIRONMENT': 'sandbox', 'ALLOWED_USERS': 'reporter'}.items():
+                        'ENVIRONMENT': 'sandbox'}.items():
         monkeypatch.setenv('TNS_' + name, value)
     return TNSSettings.load()
 

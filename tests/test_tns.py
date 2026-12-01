@@ -75,12 +75,11 @@ def test_invalid_coordinates(light_curve, coordinate):
 def test_settings_marker_and_legacy_ini(settings, monkeypatch, tmp_path):
     assert json.loads(settings.marker.removeprefix('tns_marker')) == {'tns_id': 123, 'type': 'bot', 'name': 'test-bot'}
     assert settings.url == 'https://sandbox.wis-tns.org/api'
-    for key in ['KEY', 'BOT_ID', 'BOT_NAME', 'ENVIRONMENT', 'ALLOWED_USERS']:
+    for key in ['KEY', 'BOT_ID', 'BOT_NAME', 'ENVIRONMENT']:
         monkeypatch.delenv('TNS_' + key)
     (tmp_path / 'secret_data.ini').write_text('[TNS]\nkey = key%literal\nbot_id = 123\nbot_name = test-bot\nallowed_users = alice, bob\n')
     loaded = TNSSettings.load()
     assert loaded.key == 'key%literal'
-    assert loaded.allowed_users == ('alice', 'bob')
 
 
 @pytest.mark.parametrize('key,value', [('KEY', ''), ('BOT_ID', '-1'), ('BOT_NAME', ''), ('ENVIRONMENT', 'typo')])
@@ -266,8 +265,6 @@ def test_production_configuration_and_env_precedence(settings, monkeypatch, tmp_
     assert loaded.key == settings.key
     assert loaded.marker == settings.marker
     assert loaded.key not in repr(loaded)
-    monkeypatch.delenv('TNS_ALLOWED_USERS')
-    assert TNSSettings.load().allowed_users == ()
 
 
 def test_raw_alert_reporting_and_archival_fallback():

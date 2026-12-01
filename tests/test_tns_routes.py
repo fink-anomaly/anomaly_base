@@ -13,8 +13,7 @@ from TNS.client import TNSUpstreamError
 def api(monkeypatch, tmp_path, app_module):
     monkeypatch.chdir(tmp_path)
     for key, value in {'TNS_KEY': 'test-key', 'TNS_BOT_ID': '123',
-                       'TNS_BOT_NAME': 'test-bot', 'TNS_ENVIRONMENT': 'sandbox',
-                       'TNS_ALLOWED_USERS': 'reporter'}.items():
+                       'TNS_BOT_NAME': 'test-bot', 'TNS_ENVIRONMENT': 'sandbox'}.items():
         monkeypatch.setenv(key, value)
     # Import after isolating configuration. Do not initialize the real app or DB.
     users = importlib.import_module('routes.users')
@@ -33,6 +32,7 @@ def test_no_authentication(api):
     client, _, _ = api
     assert client.post('/user/submitTNS', data=form_data()).status_code == 401
     assert client.get('/user/tns/reports/42').status_code == 401
+    assert client.get('/user/tns/config').status_code == 401
 
 
 def test_receipt_and_environment(api, monkeypatch):
@@ -49,14 +49,22 @@ def test_receipt_and_environment(api, monkeypatch):
     assert 'test-key' not in config.text
 
 
-def test_registered_user_cannot_use_shared_bot(api, monkeypatch):
+@pytest.mark.parametrize('legacy_users', [None, '', 'reporter'])
+def test_any_signed_in_user_can_use_shared_bot(api, monkeypatch, legacy_users):
     client, users, _ = api
-    transfer = Mock()
-    monkeypatch.setattr(users, 'tns_transfer', transfer)
-    headers = {'Authorization': 'Bearer ' + users.create_access_token('someone_else')}
-    assert client.post('/user/submitTNS', data=form_data(), headers=headers).status_code == 403
-    assert client.get('/user/tns/reports/42', params={'environment': 'sandbox'}, headers=headers).status_code == 403
-    transfer.assert_not_called()
+    if legacy_users is None:
+        monkeypatch.delenv('TNS_ALLOWED_USERS', raising=False)
+    else:
+        monkeypatch.setenv('TNS_ALLOWED_USERS', legacy_users)
+    receipt = {'status': 'pending', 'report_id': 42, 'environment': 'sandbox'}
+    monkeypatch.setattr(users, 'tns_transfer', Mock(return_value=receipt))
+    monkeypatch.setattr(users, 'report_reply', Mock(return_value=receipt))
+    headers = {'Authorization': 'Bearer ' + users.create_access_token('new_account')}
+    assert client.get('/user/tns/config', headers=headers).json() == {'environment': 'sandbox'}
+    response = client.post('/user/submitTNS', data=form_data(), headers=headers)
+    assert response.status_code == 202
+    assert response.json() == receipt
+    assert client.get('/user/tns/reports/42', params={'environment': 'sandbox'}, headers=headers).json() == receipt
 
 
 def test_environment_change_never_submits(api, monkeypatch):
@@ -130,16 +138,6 @@ def test_invalid_status_identifiers_never_contact_tns(api, monkeypatch, identifi
     monkeypatch.setattr(users, 'report_reply', reply)
     assert client.get('/user/tns/reports/' + identifier, headers=headers).status_code == 422
     reply.assert_not_called()
-
-
-def test_empty_allowlist_denies_even_valid_token(api, monkeypatch):
-    client, users, headers = api
-    monkeypatch.setenv('TNS_ALLOWED_USERS', '')
-    transfer = Mock()
-    monkeypatch.setattr(users, 'tns_transfer', transfer)
-    assert client.post('/user/submitTNS', data=form_data(), headers=headers).status_code == 403
-    assert client.get('/user/tns/config', headers=headers).status_code == 403
-    transfer.assert_not_called()
 
 
 @pytest.mark.parametrize('token_kind,expected', [('invalid', 400), ('expired', 403), ('wrong_secret', 400)])

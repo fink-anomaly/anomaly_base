@@ -31,7 +31,6 @@ class TNSSettings:
     key: str = field(repr=False)
     marker: str
     environment: str = "sandbox"
-    allowed_users: tuple = ()
 
     @property
     def url(self):
@@ -52,8 +51,7 @@ class TNSSettings:
         if environment not in API_URLS:
             raise TNSConfigurationError("TNS_ENVIRONMENT must be sandbox or production.")
         marker = "tns_marker" + json.dumps({"tns_id": int(bot_id), "type": "bot", "name": bot_name})
-        allowed_users = tuple(name.strip() for name in option("allowed_users").split(",") if name.strip())
-        return cls(key, marker, environment, allowed_users)
+        return cls(key, marker, environment)
 
 
 def post(settings, endpoint, fields):
