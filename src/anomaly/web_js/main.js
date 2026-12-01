@@ -9,6 +9,7 @@
 	if (!main) return;
 	const panels = [...main.querySelectorAll(':scope > .panel')];
 	const navLinks = document.querySelectorAll('#nav > a');
+	let tnsOpener;
 
 	function showPanel() {
 		const requestedId = window.location.hash.slice(1);
@@ -26,7 +27,14 @@
 			if (active) link.setAttribute('aria-current', 'page');
 			else link.removeAttribute('aria-current');
 		});
-		window.scrollTo(0, 0);
+		if (selected.id === 'notifications' && tnsOpener?.isConnected) {
+			tnsOpener.focus();
+			tnsOpener.scrollIntoView({block: 'center'});
+		} else {
+			window.scrollTo(0, 0);
+			if (selected.id === 'TNS') selected.querySelector('h2').focus({preventScroll: true});
+		}
+		if (selected.id !== 'TNS') tnsOpener = null;
 	}
 
 	window.addEventListener('hashchange', showPanel);
@@ -45,6 +53,7 @@
 		const {id, ztfId, candidId} = tile.dataset;
 		const {tag, action} = button.dataset;
 		if (action === 'tns') {
+			tnsOpener = button;
 			document.getElementById('object_id').value = ztfId;
 			document.getElementById('remarks').value = 'Data provided by ZTF and processed by Fink';
 			window.location.hash = '#TNS';

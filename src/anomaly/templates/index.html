@@ -6,7 +6,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/main.css') }}"/>
 		<noscript><link rel="stylesheet" href="{{ url_for('static', path='/assets/css/noscript.css') }}"/></noscript>
-		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/workspace.css') }}?v=classic-home"/>
+		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/workspace.css') }}?v=tns-form"/>
 		<script>
 			const token_ = {{ (token or '') | tojson }};
 
@@ -263,27 +263,38 @@
 							</article>
 
                             <article id="TNS" class="panel">
-                                <h2>Send a discovery report to TNS</h2>
+                                <a class="tns-back" href="#notifications"><span aria-hidden="true">←</span> Back to notifications</a>
+                                <h2 tabindex="-1">Send a discovery report to TNS</h2>
                                 <p id="tns-environment" role="status">Checking TNS availability...</p>
                                 <form id="tns-form" data-user="{{ user.name }}">
                                     <input type="hidden" name="environment" id="tns-destination">
-                                    <label for="object_id">ZTF Object ID:</label>
-                                    <input type="text" id="object_id" name="object_id" pattern="ZTF[0-9]{2}[a-z]{7}" maxlength="12" required>
-                                    <label for="reporter">Reporter names (as published on TNS):</label>
-                                    <input type="text" id="reporter" name="reporter" maxlength="1000" required>
-                                    <label for="remarks">Remarks (as published on TNS):</label>
-                                    <textarea id="remarks" name="remarks" maxlength="5000" required>Data provided by ZTF and processed by Fink</textarea>
-                                    <label for="at_type">AT type ID:</label>
-                                    <input type="number" id="at_type" name="at_type" min="1" max="5" step="1" value="1" required>
-                                    <p>Use the type ID from the <a href="https://www.wis-tns.org/api/get/values" target="_blank" rel="noopener">TNS values table</a> (1: possible supernova).</p>
-                                    <label><input type="checkbox" id="tns-confirm" style="appearance: auto; width: 1em; height: 1em; margin-right: 0.5em" required> I have checked the object and approve sending these data and reporter names to the TNS environment shown above.</label>
+                                    <div class="tns-field">
+                                        <label for="object_id">ZTF object ID</label>
+                                        <input type="text" id="object_id" name="object_id" pattern="ZTF[0-9]{2}[a-z]{7}" maxlength="12" required>
+                                    </div>
+                                    <div class="tns-field">
+                                        <label for="reporter">Reporter names (as published on TNS)</label>
+                                        <input type="text" id="reporter" name="reporter" maxlength="1000" required>
+                                    </div>
+                                    <div class="tns-field">
+                                        <label for="remarks">Remarks (as published on TNS)</label>
+                                        <textarea id="remarks" name="remarks" rows="3" maxlength="5000" required>Data provided by ZTF and processed by Fink</textarea>
+                                    </div>
+                                    <div class="tns-field">
+                                        <label for="at_type">AT type ID</label>
+                                        <input type="number" id="at_type" name="at_type" min="1" max="5" step="1" value="1" aria-describedby="tns-type-help" required>
+                                        <small id="tns-type-help">1 = possible supernova. <a href="https://www.wis-tns.org/api/get/values" target="_blank" rel="noopener">See TNS types</a></small>
+                                    </div>
+                                    <label class="tns-confirmation"><input type="checkbox" id="tns-confirm" required> I have checked the object and approve sending these data and reporter names to the TNS environment shown above.</label>
                                     <button type="submit" id="tns-submit" disabled>Send report</button>
                                 </form>
                                 <p id="tns-result" role="status" aria-live="polite"></p>
                                 <details><summary>TNS feedback</summary><pre id="tns-feedback" style="white-space: pre-wrap"></pre></details>
                                 <form id="tns-status-form">
-                                    <label for="tns-report-id">Check an existing report ID:</label>
-                                    <input type="number" id="tns-report-id" min="1" step="1" required>
+                                    <div class="tns-field">
+                                        <label for="tns-report-id">Existing report ID</label>
+                                        <input type="number" id="tns-report-id" min="1" step="1" required>
+                                    </div>
                                     <button type="submit" id="tns-check">Check status</button>
                                 </form>
                                 <script src="{{ url_for('static', path='/assets/js/tns.js') }}" defer></script>
