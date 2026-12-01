@@ -24,7 +24,9 @@
         const data = await response.json();
         if (!response.ok) {
             const message = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
-            const error = new Error(message || `Request failed (${response.status})`);
+            const error = new Error(response.status === 503
+                ? 'TNS reporting is unavailable.'
+                : message || `Request failed (${response.status})`);
             error.status = response.status;
             error.notSent = response.status === 502 && response.headers.get('X-TNS-Submission') === 'not-sent';
             throw error;

@@ -70,7 +70,7 @@ test('configuration errors disable sending', async () => {
     const p = await page({configStatus: 503});
     await p.send();
     assert.equal(p.elements['tns-submit'].disabled, true);
-    assert.match(p.elements['tns-environment'].textContent, /Not configured/);
+    assert.equal(p.elements['tns-environment'].textContent, 'TNS reporting is unavailable.');
     assert.equal(p.posts().length, 0);
 });
 
