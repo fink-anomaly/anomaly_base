@@ -3,6 +3,7 @@
     const form = document.getElementById('tns-form');
     const send = document.getElementById('tns-submit');
     const result = document.getElementById('tns-result');
+    const statusResult = document.getElementById('tns-status-result');
     const feedback = document.getElementById('tns-feedback');
     const receipt = document.getElementById('tns-report-id');
     const check = document.getElementById('tns-check');
@@ -34,7 +35,7 @@
         return data;
     }
 
-    function show(data) {
+    function show(data, target = result) {
         feedback.textContent = data.feedback ? JSON.stringify(data.feedback, null, 2) : '';
         const messages = {
             pending: 'Received by TNS; processing is pending.',
@@ -42,10 +43,10 @@
             rejected: 'TNS rejected the report. Review the feedback before correcting it.',
             review: 'TNS returned feedback requiring review; submission is not confirmed.'
         };
-        result.textContent = `${data.environment}: report ${data.report_id}. ${messages[data.status] || 'Unknown result.'}`;
+        target.textContent = `${data.environment}: report ${data.report_id}. ${messages[data.status] || 'Unknown result.'}`;
     }
 
-    async function checkStatus(reportId) {
+    async function checkStatus(reportId, target) {
         const data = await request(`/user/tns/reports/${encodeURIComponent(reportId)}?environment=${encodeURIComponent(environment)}`);
         if (data.environment !== environment) throw new Error('The report belongs to a different TNS environment.');
         if (String(data.report_id) !== String(reportId)) throw new Error('TNS returned a different report ID.');
@@ -54,7 +55,7 @@
                 if (id === String(reportId)) sentObjects.delete(objectId);
             }
         }
-        show(data);
+        show(data, target);
         return data.status;
     }
 
@@ -69,9 +70,11 @@
                 ? 'Destination: TNS PRODUCTION. A successful report is published on the real TNS.'
                 : 'Destination: TNS sandbox (test environment).';
             send.disabled = false;
+            check.disabled = false;
         } catch (error) {
             document.getElementById('tns-environment').textContent = error.message;
             send.disabled = true;
+            check.disabled = true;
         }
     }
 
@@ -85,7 +88,9 @@
         }
         busy = true;
         send.disabled = true;
+        check.disabled = true;
         result.textContent = 'Sending report...';
+        statusResult.textContent = '';
         feedback.textContent = '';
         // Even a lost HTTP response can follow a successful submission. Do not
         // automatically send another copy after any ambiguous failure.
@@ -114,19 +119,22 @@
         } finally {
             busy = false;
             send.disabled = false;
+            check.disabled = false;
             document.getElementById('tns-confirm').checked = false;
         }
     });
 
     document.getElementById('tns-status-form').addEventListener('submit', async event => {
         event.preventDefault();
-        if (busy) return;
+        if (busy || !environment) return;
         busy = true;
         check.disabled = true;
+        statusResult.textContent = 'Checking report status…';
+        feedback.textContent = '';
         try {
-            await checkStatus(receipt.value);
+            await checkStatus(receipt.value, statusResult);
         } catch (error) {
-            result.textContent = `Could not check this report: ${error.message} Keep the report ID and check again later.`;
+            statusResult.textContent = `Could not check this report: ${error.message} Verify the report ID and try again.`;
         } finally {
             busy = false;
             check.disabled = false;

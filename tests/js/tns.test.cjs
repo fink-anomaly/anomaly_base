@@ -13,7 +13,7 @@ function response(data, status = 200, headers = {}) {
 // Only browser boundaries are simulated; every test executes the shipped JS.
 async function page({environment = 'sandbox', configStatus = 200, submit, status,
                      storageFails = false, valid = true} = {}) {
-    const ids = ['tns-form', 'tns-submit', 'tns-result', 'tns-feedback', 'tns-report-id',
+    const ids = ['tns-form', 'tns-submit', 'tns-result', 'tns-status-result', 'tns-feedback', 'tns-report-id',
         'tns-check', 'tns-confirm', 'tns-destination', 'tns-environment', 'tns-status-form'];
     const elements = Object.fromEntries(ids.map(id => [id, {
         value: '', textContent: '', checked: true, disabled: false, listeners: {},
@@ -69,7 +69,10 @@ test('production destination is explicit and does not restore sandbox receipts',
 test('configuration errors disable sending', async () => {
     const p = await page({configStatus: 503});
     await p.send();
+    await p.check();
     assert.equal(p.elements['tns-submit'].disabled, true);
+    assert.equal(p.elements['tns-check'].disabled, true);
+    assert.equal(p.calls.length, 1);
     assert.equal(p.elements['tns-environment'].textContent, 'TNS reporting is unavailable.');
     assert.equal(p.posts().length, 0);
 });
@@ -166,7 +169,7 @@ test('unavailable storage cannot prevent receipt display or submission', async (
 test('manual status checks never send another report and recover after errors', async () => {
     const p = await page({status: () => response({detail: [{msg: 'Unavailable'}]}, 502)});
     await p.check();
-    assert.match(p.elements['tns-result'].textContent, /Could not check this report/);
+    assert.match(p.elements['tns-status-result'].textContent, /Could not check this report/);
     assert.equal(p.elements['tns-check'].disabled, false);
     assert.equal(p.posts().length, 0);
     assert.equal(p.calls.at(-1).url, '/user/tns/reports/21?environment=sandbox');
@@ -200,7 +203,7 @@ test('HTTP errors without a detail use the status code', async () => {
 test('successful manual receipt lookup confirms status without submitting', async () => {
     const p = await page();
     await p.check();
-    assert.match(p.elements['tns-result'].textContent, /confirms/);
+    assert.match(p.elements['tns-status-result'].textContent, /confirms/);
     assert.equal(p.elements['tns-check'].disabled, false);
     assert.equal(p.posts().length, 0);
 });
@@ -208,8 +211,8 @@ test('successful manual receipt lookup confirms status without submitting', asyn
 test('an older server replying from another environment cannot confirm the receipt', async () => {
     const p = await page({status: () => response({report_id: 21, environment: 'production', status: 'submitted'})});
     await p.check();
-    assert.match(p.elements['tns-result'].textContent, /different TNS environment/);
-    assert.doesNotMatch(p.elements['tns-result'].textContent, /confirms/);
+    assert.match(p.elements['tns-status-result'].textContent, /different TNS environment/);
+    assert.doesNotMatch(p.elements['tns-status-result'].textContent, /confirms/);
 });
 
 test('manual rejection unlocks only the object associated with that receipt', async () => {
@@ -226,7 +229,7 @@ test('manual rejection unlocks only the object associated with that receipt', as
     assert.equal(p.posts().length, 1);
     p.elements['tns-report-id'].value = id = 42;
     await p.check();
-    assert.match(p.elements['tns-result'].textContent, /rejected/);
+    assert.match(p.elements['tns-status-result'].textContent, /rejected/);
     await p.send();
     assert.equal(p.posts().length, 2);
 });
