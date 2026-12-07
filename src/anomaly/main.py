@@ -35,8 +35,8 @@ from routes.upload import image_router, notification_image_paths, telegram_feedb
 from routes.upload import images
 from routes.users import config
 from routes.users import user_router
-from routes.users import notification_display_days
-from notification_settings import DEFAULT_DISPLAY_DAYS
+from routes.users import read_notification_display
+from notification_settings import DEFAULT_DISPLAY_DAYS, NotificationDisplaySettings
 
 from auth.hash_password import HashPassword
 from auth.jwt_handler import create_access_token
@@ -408,7 +408,7 @@ def get_datetime_from_description(description: str) -> datetime.datetime | None:
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     user = None
-    display_days = DEFAULT_DISPLAY_DAYS
+    display = NotificationDisplaySettings(days=DEFAULT_DISPLAY_DAYS)
     data = []
     account_reaction_count = None
     tiles = []
@@ -418,7 +418,7 @@ async def index(request: Request):
         user = string_extra(user)
 
         if user:
-            display_days = await notification_display_days(user.name)
+            display = await read_notification_display(user.name)
             try:
                 data = await get_reactions_table(user.name)
                 account_reaction_count = sum(row['user'] == user.name for row in data)
@@ -426,7 +426,7 @@ async def index(request: Request):
                 logger.exception('Could not load reaction history')
             tiles = await (await images.find_with_user(user.name)).to_list()
         now_utc = datetime.datetime.utcnow()
-        display_window = datetime.timedelta(days=display_days)
+        display_window = datetime.timedelta(days=display.days)
 
         for obj in tiles:
             tile_date = get_datetime_from_description(obj.description)
@@ -465,7 +465,8 @@ async def index(request: Request):
         "count": len(data) if not data is None else 0,
         "account_reaction_count": account_reaction_count,
         "tiles": im_ids,
-        "display_days": display_days,
+        "display_days": display.days,
+        "display_columns": display.columns,
         "max_display_days": datetime.timedelta.max.days,
         'tiles_count': len(im_ids)
     }

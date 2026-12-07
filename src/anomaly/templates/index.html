@@ -6,7 +6,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/main.css') }}"/>
 		<noscript><link rel="stylesheet" href="{{ url_for('static', path='/assets/css/noscript.css') }}"/></noscript>
-		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/workspace.css') }}?v=tns-form"/>
+		<link rel="stylesheet" href="{{ url_for('static', path='/assets/css/workspace.css') }}?v=notification-columns"/>
 		<script>
 			const token_ = {{ (token or '') | tojson }};
 
@@ -208,7 +208,7 @@
 									<a href="#Settings" class="period-link" title="Change the notification display period"><span aria-hidden="true" class="icon solid fa-calendar-alt"></span> Last {{ display_days }} day{{ '' if display_days == 1 else 's' }}</a>
 								</header>
 								<p id="notification-status" role="status">{% if tiles_count %}{{ tiles_count }} notification{{ '' if tiles_count == 1 else 's' }}{% else %}No notifications.{% endif %}</p>
-								<div id="tiles">
+								<div id="tiles" data-columns="{{ display_columns }}">
 									{% for tile in tiles %}
 										<section class="tile" id="tile-{{ tile.id }}" data-id="{{ tile.id }}"
 											data-ztf-id="{{ tile.ztf_id }}" data-candid-id="{{ tile.candid_id or '' }}">
@@ -305,10 +305,17 @@
 								<p>Total reactions: {% if account_reaction_count is not none %}<output id="account-reaction-count">{{ account_reaction_count }}</output>{% else %}Unavailable{% endif %}</p>
 								<div class="menu">
 									<section class="menu-section">
-										<h2 class="section-title">Notification history</h2>
+										<h2 class="section-title">Notification display</h2>
 										<form id="notification-display-form">
 											<label for="notification-display-days">Days to show</label>
 											<input id="notification-display-days" name="days" type="number" min="1" max="{{ max_display_days }}" required value="{{ display_days }}">
+											<label for="notification-display-columns">Cards per row</label>
+											<select id="notification-display-columns" name="columns" aria-describedby="notification-columns-help">
+												{% for columns in (1, 2, 3) %}
+													<option value="{{ columns }}"{% if display_columns == columns %} selected{% endif %}>{{ columns }}</option>
+												{% endfor %}
+											</select>
+											<p id="notification-columns-help">Narrow screens use fewer columns automatically.</p>
 											<button type="submit">Save and view notifications</button>
 											<p role="status"></p>
 										</form>
@@ -387,6 +394,6 @@
 
 			<script src="{{ url_for('static', path='/assets/js/main.js') }}"></script>
 			{% if user %}<script src="{{ url_for('static', path='/assets/js/notification-viewer.js') }}"></script>{% endif %}
-			{% if user %}<script src="{{ url_for('static', path='/assets/js/notification-settings.js') }}"></script>{% endif %}
+			{% if user %}<script src="{{ url_for('static', path='/assets/js/notification-settings.js') }}?v=notification-columns"></script>{% endif %}
 	</body>
 </html>

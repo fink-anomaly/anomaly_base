@@ -10,13 +10,16 @@
 			const response = await fetch('/user/notification-settings/display', {
 				method: 'PUT',
 				headers: {'Authorization': token_, 'Content-Type': 'application/json'},
-				body: JSON.stringify({days: displayForm.elements.days.valueAsNumber}),
+				body: JSON.stringify({
+					days: displayForm.elements.days.valueAsNumber,
+					columns: Number(displayForm.elements.columns.value),
+				}),
 			});
 			if (!response.ok) throw new Error();
 			history.replaceState(null, '', '#notifications');
 			window.location.reload();
 		} catch {
-			status.textContent = 'Could not save the display period. Try again.';
+			status.textContent = 'Could not save the display settings. Try again.';
 			button.disabled = false;
 		}
 	});

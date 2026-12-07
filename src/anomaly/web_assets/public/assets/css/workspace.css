@@ -28,10 +28,11 @@
 	margin-right: 0.4em;
 }
 #notification-settings-form :is(input[type="number"], input[type="text"], select, textarea),
-#notification-display-days {
+#notification-display-form :is(input[type="number"], select) {
 	width: 100%;
 	margin-bottom: 0.75rem;
 }
+#notification-display-columns { min-height: 44px; appearance: auto; }
 #notification-settings-form label { display: block; }
 #notification-expression { min-height: 7rem; font-family: monospace; }
 #notification-settings-status { margin: 0.5rem 0 0; }
@@ -40,7 +41,14 @@
 #nav a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 #notifications h2 { margin: 0; }
 #notification-status { margin: 0.4rem 0 1rem; }
-#tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1rem; align-items: start; }
+#notifications { container-type: inline-size; }
+#tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+@container (min-width: 34rem) {
+	#tiles:is([data-columns="2"], [data-columns="3"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 46rem) {
+	#tiles[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .tile {
 	min-width: 0;
 	border: 1px solid #d5dbe2;

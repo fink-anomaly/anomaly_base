@@ -66,13 +66,13 @@ async def read_notification_preferences(username: str) -> dict:
     return await run_in_threadpool(NotificationSettingsRecord.load, username)
 
 
-async def notification_display_days(username: str) -> int:
+async def read_notification_display(username: str) -> NotificationDisplaySettings:
     if USE_MONGO:
         account = await User.get_motor_collection().find_one({'name': username}, {'notification_display': 1})
         display = (account or {}).get('notification_display', {})
     else:
         display = await run_in_threadpool(NotificationDisplayRecord.load, username)
-    return display.get('days', DEFAULT_DISPLAY_DAYS)
+    return NotificationDisplaySettings.model_validate({'days': DEFAULT_DISPLAY_DAYS, **display})
 
 
 @user_router.put('/notification-settings/display', status_code=status.HTTP_204_NO_CONTENT)
